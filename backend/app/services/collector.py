@@ -149,6 +149,10 @@ def ingest(
         exp_min, exp_max, evidence = norm.extract_experience(raw.experience_raw or "")
         if exp_min is None and exp_max is None:
             exp_min, exp_max, evidence = norm.extract_experience(description)
+            # Une mention « première expérience » dans le texte ne fait pas d'un poste classé
+            # senior par la source un poste débutant : dans le doute, l'expérience reste inconnue.
+            if exp_min == 0 and "senior" in norm.fold(raw.experience_raw):
+                exp_min = exp_max = evidence = None
         exp_raw = exp_raw or evidence
 
     salary_min, salary_max = raw.salary_min, raw.salary_max

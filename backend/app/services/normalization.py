@@ -164,7 +164,7 @@ def detect_work_mode(text: str | None) -> str | None:
 _YEARS = r"(?:ans?|annees?|years?|yrs?|jahre?n?|jaar)"
 _EXP_RANGE = re.compile(rf"(\d{{1,2}})\s*(?:a|-|–|et|to|bis|tot)\s*(\d{{1,2}})\s*{_YEARS}")
 _EXP_MIN = re.compile(
-    rf"(?:minimum|au moins|at least|min\.?|plus de|more than|mindestens)\s*(?:de\s*|d')?(\d{{1,2}})\s*{_YEARS}"
+    rf"(?:minimum|a[u ]? ?minima|au moins|at least|min\.?|plus de|more than|mindestens)\s*(?:de\s*|d')?(\d{{1,2}})\s*{_YEARS}"
     rf"|(\d{{1,2}})\s*\+?\s*{_YEARS}\s*(?:minimum|d'?\s*exp|of\s+(?:\w+\s+)?exp|experience|berufserfahrung|ervaring)"
     rf"|experience\s*(?:de|d'au moins|of|:)?\s*(\d{{1,2}})\s*\+?\s*{_YEARS}"
 )

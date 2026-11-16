@@ -255,3 +255,12 @@ def test_relevance_prefilter_keeps_target_roles_and_drops_generic_titles(user):
     ]
     assert [t for t in relevant if not query.is_relevant(t)] == []
     assert [t for t in irrelevant if query.is_relevant(t)] == []
+
+
+def test_source_seniority_overrides_junior_wording_in_text(db):
+    raw = _raw(
+        experience_raw="Mid-Senior Level",
+        description="<p>CDI. Une première expérience en pilotage est attendue.</p>",
+    )
+    job = _ingest(db, raw).job
+    assert job.experience_min_years is None and job.experience_raw == "Mid-Senior Level"

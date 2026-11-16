@@ -138,3 +138,9 @@ def test_extract_skills_and_canonical_names():
     # « si » (conjonction) ne doit pas être pris pour la compétence « SI ».
     assert "Développement SI" not in norm.extract_skills("Postulez si vous aimez les défis.")
     assert norm.canonical_skill("Microsoft Power Apps") == "Power Apps"
+
+
+def test_experience_minimum_wording_variants_take_precedence_over_junior_hints():
+    text = "Expérience opérationnelle d'au minima 7 ans, ainsi que d'une première expérience en gestion de projet."
+    assert norm.extract_experience(text)[:2] == (7, None)
+    assert norm.extract_experience("A minima 3 ans sur un poste similaire.")[:2] == (3, None)

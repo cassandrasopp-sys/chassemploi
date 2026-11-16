@@ -76,6 +76,11 @@ def translate_error(exc: Exception) -> AIError:
     if isinstance(exc, anthropic.RateLimitError):
         return AIError("Limite de débit de l'API atteinte. Réessayez dans quelques minutes.")
     if isinstance(exc, anthropic.BadRequestError):
+        # Cas fréquent à la première utilisation : clé valide mais compte sans crédit.
+        if "credit balance" in str(exc.message).lower():
+            return AIError(
+                "Le compte Anthropic n'a pas de crédit : ajoutez-en dans la console (Plans & Billing), puis réessayez."
+            )
         logger.error("Requête IA rejetée : %s", exc.message)
         return AIError("Requête refusée par l'API Claude (voir les journaux serveur).")
     if isinstance(exc, anthropic.APIStatusError):

@@ -1,0 +1,77 @@
+# Pile complète : PostgreSQL + API (qui sert aussi l'interface) + worker planifié.
+#   cp .env.example .env   # puis renseigner SECRET_KEY et POSTGRES_PASSWORD
+#   docker compose up -d --build
+# Interface : http://localhost:8000
+name: chassemploi
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  env_file: .env
+  environment:
+    ENVIRONMENT: production
+    DATABASE_URL: postgresql://chassemploi:${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}@db:5432/chassemploi
+    STORAGE_DIR: /data/storage
+  volumes:
+    - storage:/data/storage
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: chassemploi
+      POSTGRES_USER: chassemploi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chassemploi -d chassemploi"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8000}:8000"
+
+  # Exécute l'agent en continu (collecte, scoring, analyse IA, alertes), ordinateur éteint ou non.
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.workers.main"]
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Sauvegarde quotidienne de la base (7 jours conservés) dans le volume `backups`.
+  backup:
+    image: postgres:17-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+    volumes:
+      - backups:/backups
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          pg_dump -h db -U chassemploi -d chassemploi -Fc -f /backups/chassemploi-$$(date +%F).dump \
+            && find /backups -name '*.dump' -mtime +7 -delete
+          sleep 86400
+        done
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  storage:
+  backups:

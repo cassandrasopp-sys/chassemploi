@@ -38,7 +38,7 @@ class PasswordIn(BaseModel):
 
 class AccountIn(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=200)
-    theme: str | None = Field(default=None, pattern="^(dark|light)$")
+    theme: str | None = Field(default=None, pattern="^(dark|light|system)$")
 
 
 class ProfileIn(BaseModel):

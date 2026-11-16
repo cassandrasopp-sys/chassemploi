@@ -22,6 +22,7 @@ from app.connectors.base import ConnectorError, HttpClient
 from app.core.config import get_settings
 from app.core.time import utcnow
 from app.models import APPLICATION_STATUSES, Application, ApplicationEvent, CoverLetter, CVVersion, Job, User
+from app.services import kpi
 
 router = APIRouter(prefix="/applications", tags=["candidatures"])
 
@@ -55,7 +56,8 @@ class ApplicationPatch(BaseModel):
 
 
 class EventIn(BaseModel):
-    kind: Literal["note", "interview", "followup", "document"]
+    # « acknowledgement » = accusé de réception automatique : tracé, mais jamais compté comme une réponse.
+    kind: Literal["note", "interview", "followup", "document", "acknowledgement"]
     label: str = Field(min_length=1, max_length=400)
     scheduled_for: datetime | None = None
 
@@ -75,14 +77,27 @@ def _check_status(value: str) -> None:
 
 @router.get("")
 def list_applications(user: CurrentUser, db: DB, status_filter: str | None = Query(default=None, alias="status"),
-                      q: str | None = None) -> dict[str, Any]:  # fmt: skip
+                      q: str | None = None,
+                      focus: Literal["incomplete", "followups"] | None = None) -> dict[str, Any]:  # fmt: skip
+    """Liste les candidatures du compte, les plus récemment modifiées d'abord.
+
+    `focus` reprend exactement la population d'un compteur d'action de l'accueil :
+    `incomplete` (dossiers en préparation auxquels il manque un élément) ou `followups`
+    (candidatures ayant une relance arrivée à date). Le clic sur un compteur mène donc
+    toujours à une liste du même effectif.
+    """
     stmt = select(Application).where(Application.user_id == user.id).order_by(Application.updated_at.desc())
     if status_filter:
         stmt = stmt.where(Application.status == status_filter)
     if q and q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(Application.title.ilike(like) | Application.company.ilike(like))
-    items = db.scalars(stmt).unique().all()
+    items = list(db.scalars(stmt).unique().all())
+    if focus == "incomplete":
+        items = [a for a in items if kpi.is_incomplete(a)]
+    elif focus == "followups":
+        due = {item["application_id"] for item in kpi.due_followups(items, utcnow())}
+        items = [a for a in items if a.id in due]
     return {
         "items": [application_out(a) for a in items],
         "statuses": [{"key": key, "label": STATUS_LABELS[key]} for key in APPLICATION_STATUSES],
@@ -275,11 +290,7 @@ def application_package(app_id: int, user: CurrentUser, db: DB) -> dict[str, Any
             elif name == "cover_letter":
                 value = "Lettre sélectionnée (à téléverser)" if app.cover_letter_id else None
             prefill.append({**question, "suggested_value": value})
-    checklist = [
-        {"label": "CV sélectionné", "done": app.cv_version_id is not None},
-        {"label": "Lettre de motivation sélectionnée", "done": app.cover_letter_id is not None},
-        {"label": "Lien officiel de candidature disponible", "done": bool(app.url)},
-    ]
+    checklist = kpi.application_checklist(app, app.url)
     return {
         "application": application_out(app, full=True),
         "official_url": (job.apply_url or job.url) if job else app.url,

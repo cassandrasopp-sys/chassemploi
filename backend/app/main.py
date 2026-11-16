@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from app.api.routes import agent, applications, auth, cv, insights, jobs
+from app.api.routes import agent, applications, auth, cv, home, insights, jobs
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.base import Base, SessionLocal, engine
@@ -81,7 +81,7 @@ def health() -> dict[str, object]:
     return {"status": "ok", "ai_configured": settings.ai_configured, "environment": settings.environment}
 
 
-for module in (auth, jobs, agent, applications, cv, insights):
+for module in (auth, home, jobs, agent, applications, cv, insights):
     app.include_router(module.router, prefix="/api")
 
 # En production, l'API peut servir le frontend compilé (image Docker unique) ;

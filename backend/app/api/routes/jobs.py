@@ -61,6 +61,8 @@ def list_jobs(
     with_salary: bool = False,
     include_expired: bool = False,
     include_hidden: bool = False,
+    unseen: bool = False,
+    location: str | None = Query(default=None, max_length=100),
     new_since_days: int | None = Query(default=None, ge=1, le=365),
     sort: Literal["score", "date", "salary"] = "score",
     page: int = Query(default=1, ge=1),
@@ -92,6 +94,18 @@ def list_jobs(
         stmt = stmt.where(Job.status != "expired")
     if not include_hidden:
         stmt = stmt.where(JobMatch.is_hidden.is_(False))
+    if unseen:
+        # Offres jamais ouvertes : `seen_at` est posé à la première consultation de la fiche.
+        stmt = stmt.where(JobMatch.seen_at.is_(None))
+    if location and location.strip():
+        # Lieu libre : une ville, ou un pays désigné par son code ou son nom.
+        place = location.strip()
+        country_code = norm.normalize_country(place)
+        stmt = stmt.where(
+            or_(Job.city.ilike(f"%{place}%"), Job.country == country_code)
+            if country_code
+            else Job.city.ilike(f"%{place}%")
+        )
     if new_since_days:
         from datetime import timedelta
 

@@ -21,7 +21,7 @@ from app.models import Job, JobMatch, Profile, SearchCriteria
 from app.services import normalization as norm
 from app.services.defaults import DEFAULT_WEIGHTS
 
-SCORING_VERSION = "h2"
+SCORING_VERSION = "h3"
 
 CONTRACT_LABELS = {
     "cdi": "CDI", "cdd": "CDD", "interim": "Intérim", "internship": "Stage",
@@ -265,20 +265,36 @@ def _score_contract_location(job: Job, criteria: SearchCriteria) -> Dimension:
 
 
 def _score_salary(job: Job, criteria: SearchCriteria) -> tuple[Dimension, list[str]]:
+    """Note le salaire publié au regard du seuil souhaité pour le pays.
+
+    Le minimum publié fait foi : le haut d'une fourchette n'est pas un salaire garanti.
+    Seuil respecté → 100 ; fourchette chevauchant le seuil → 70, signalée « à vérifier » ;
+    plafond sous le seuil → 35, signalé comme exception ; salaire absent → 50 (neutre).
+    """
+    from app.services.kpi import classify_salary
+
     rule = _country_rule(criteria, job.country) or {}
     threshold = rule.get("min_salary_eur")
-    offered = job.salary_annual_eur_max or job.salary_annual_eur_min
-    if offered is None:
+    low, high = job.salary_annual_eur_min, job.salary_annual_eur_max
+    status = classify_salary(low, high, threshold)
+    if status == "unknown" or low is None:
         return Dimension(50, ["Salaire non communiqué : note neutre."]), []
-    amount = f"{offered:,.0f}".replace(",", " ")
-    if not threshold:
-        return Dimension(75, [f"Jusqu'à {amount} € brut/an (pas de seuil défini pour ce pays)."]), []
-    if offered >= threshold:
+    published = _euros(low) if not high or high == low else f"{_euros(low)} à {_euros(high)}"
+    if status == "no_threshold":
+        return Dimension(75, [f"{published} brut/an publiés (pas de seuil défini pour ce pays)."]), []
+    if status == "met":
         return Dimension(
-            100, [f"Jusqu'à {amount} € brut/an : atteint le seuil de {threshold:,.0f} €.".replace(",", " ")]
+            100, [f"{published} brut/an : le minimum publié atteint le seuil de {_euros(threshold)}."]
         ), []
-    risk = f"Exception salariale : {amount} € brut/an, sous le seuil de {threshold:,.0f} €.".replace(",", " ")
-    return Dimension(70 if offered >= 0.9 * threshold else 35, [risk]), [risk]
+    if status == "to_verify":
+        risk = f"Salaire à vérifier : {published} brut/an, la fourchette chevauche le seuil de {_euros(threshold)}."
+        return Dimension(70, [risk]), [risk]
+    risk = f"Exception salariale : {published} brut/an, sous le seuil de {_euros(threshold)}."
+    return Dimension(35, [risk]), [risk]
+
+
+def _euros(value: float | None) -> str:
+    return f"{value or 0:,.0f} €".replace(",", " ")
 
 
 def score_job(job: Job, profile: Profile, criteria: SearchCriteria) -> MatchResult:

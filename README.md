@@ -96,7 +96,7 @@ La CI GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) exé
 - **Candidature par API officielle (mode 3)** : aucune intégration active. Les API de soumission de Greenhouse, Lever et consorts exigent une clé délivrée par l'employeur. L'interface l'indique ; l'envoi se fait sur le formulaire officiel, puis vous le déclarez.
 - **Le Forem** ne publie pas le texte des annonces dans son jeu de données : le score repose sur l'intitulé et les champs structurés.
 - **Fiscalité** : aucune estimation calculée ; l'application renvoie vers les simulateurs officiels.
-- **Fonctions IA** : écrites contre le SDK officiel et couvertes par des tests avec doublures, mais non exécutées contre l'API réelle tant qu'aucune clé n'a été fournie.
+- **Fonctions IA** : l'analyse d'offre, le coach, la génération de lettre et la recherche web de recruteurs ont été exécutés contre l'API réelle. L'adaptation de CV, la structuration d'un CV importé, les messages aux recruteurs et la réputation d'entreprise ne sont couverts que par des tests avec doublures.
 
 ## Documentation
 

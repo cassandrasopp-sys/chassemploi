@@ -6,13 +6,26 @@
     <meta name="description" content="ChassEmploi — Trouver. Analyser. Candidater. Évoluer." />
     <meta name="theme-color" content="#0B1020" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Image principale de l'accueil : préchargée car visible immédiatement. -->
+    <link rel="preload" as="image" type="image/webp" href="/images/hero-paris-1280.webp" media="(min-width: 640px)" />
     <title>ChassEmploi</title>
     <script>
-      // Applique le thème avant le premier rendu pour éviter tout flash clair/sombre.
-      try {
-        var t = localStorage.getItem("ce-theme");
-        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
-      } catch (e) {}
+      // Amorçage du thème avant le premier rendu (aucun flash du mauvais thème).
+      // Même règle que src/lib/theme.ts : préférence locale, sinon « système » ;
+      // « système » suit prefers-color-scheme, Jour et Nuit l'ignorent.
+      (function () {
+        var pref = "system";
+        try {
+          var stored = localStorage.getItem("ce-theme");
+          if (stored === "light" || stored === "dark" || stored === "system") pref = stored;
+        } catch (e) {}
+        var dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var root = document.documentElement;
+        root.dataset.theme = dark ? "dark" : "light";
+        root.dataset.themePref = pref;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#0b1020" : "#f7f5fc");
+      })();
     </script>
   </head>
   <body>

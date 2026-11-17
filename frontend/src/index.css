@@ -3,63 +3,108 @@
 @import "@fontsource-variable/space-grotesk";
 
 /*
- * Design system ChassEmploi.
- * Les composants n'utilisent que des jetons sémantiques (bg, surface, fg, muted, line,
- * primary…) : le passage clair/sombre se fait en changeant les variables ci-dessous,
- * sans variante `dark:` dispersée dans les composants.
- * Contrastes vérifiés WCAG AA : texte courant ≥ 4.5:1, texte secondaire ≥ 4.5:1 sur surface.
+ * Design system ChassEmploi — thèmes Jour et Nuit.
+ *
+ * Organisation : les composants n'utilisent que des jetons sémantiques (fond, surface, texte,
+ * bordure, accent, états, focus). Chaque thème redéfinit ces jetons ; aucun composant ne
+ * contient de variante « dark: ». Le thème actif est porté par `data-theme` sur <html>
+ * (« light » ou « dark »), posé par le script d'amorçage de index.html puis par lib/theme.ts
+ * à partir de la préférence Jour / Nuit / Système.
+ *
+ * Les deux palettes sont conçues séparément (ce n'est pas une inversion) :
+ * - Nuit : fond encre, surfaces bleutées distinctes du fond, violet lumineux utilisé avec mesure ;
+ * - Jour : fond lavande très clair, surfaces blanches, texte prune sombre, ombres légères.
+ *
+ * Contrastes visés (WCAG AA) : texte principal et secondaire ≥ 4.5:1 sur fond et surface,
+ * texte des boutons principaux ≥ 4.5:1, bordures de champs et anneau de focus ≥ 3:1.
  */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: #0b1020;
-  --surface: #151a2d;
-  --surface-2: #1c2239;
-  --surface-3: #252c48;
-  --fg: #eeecf8;
-  --muted: #a9a6c4;
-  --line: rgba(196, 181, 253, 0.13);
-  --line-strong: rgba(196, 181, 253, 0.26);
+  --bg-tint: #10162b;
+  --surface: #161c31;
+  --surface-2: #1e2540;
+  --surface-3: #2a3252;
+  --fg: #efedf9;
+  --muted: #aeabc9;
+  --line: rgba(196, 181, 253, 0.14);
+  --line-strong: #6b7099;
   --primary: #8b5cf6;
+  --primary-strong: #7c4df0;
   --primary-fg: #ffffff;
-  --primary-soft: rgba(139, 92, 246, 0.16);
-  --primary-text: #c4b5fd;
-  --accent: #6366f1;
+  --primary-soft: rgba(139, 92, 246, 0.17);
+  --primary-text: #c8bbfd;
+  --accent: #818cf8;
   --success: #34d399;
   --warning: #fbbf24;
   --danger: #f87171;
   --info: #7dd3fc;
-  --glow: rgba(139, 92, 246, 0.28);
-  --shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
+  --focus: #c4b5fd;
+  --glow: rgba(139, 92, 246, 0.26);
+  --shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.65);
+  --shadow-soft: 0 2px 10px -4px rgba(0, 0, 0, 0.5);
   --overlay: rgba(5, 7, 16, 0.72);
+  --glass: 80%;
+  /* Voile posé sur les photos pour garder le texte lisible. */
+  --scrim: linear-gradient(180deg, rgba(11, 16, 32, 0) 30%, rgba(11, 16, 32, 0.86) 100%);
+  /* Support neutre pour afficher un logo dans ses couleurs d'origine. */
+  --logo-plate: #f4f1fb;
+  /* Graphiques : série catégorielle, lisible sur fond sombre. */
+  --chart-1: #a78bfa;
+  --chart-2: #818cf8;
+  --chart-3: #38bdf8;
+  --chart-4: #34d399;
+  --chart-5: #fbbf24;
+  --chart-6: #f472b6;
+  --chart-7: #94a3b8;
+  --chart-grid: rgba(196, 181, 253, 0.12);
+  --chart-muted: #3a4266;
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f8f7fc;
+  --bg: #f7f5fc;
+  --bg-tint: #f0ecfa;
   --surface: #ffffff;
-  --surface-2: #f4f1fb;
-  --surface-3: #ede9fe;
-  --fg: #171329;
-  --muted: #5d5878;
-  --line: #e6e0f5;
-  --line-strong: #cfc5ea;
+  --surface-2: #f5f2fc;
+  --surface-3: #ebe5fa;
+  --fg: #1f1433;
+  --muted: #5b5375;
+  --line: #e4ddf3;
+  --line-strong: #8f80bd;
   --primary: #6d31a2;
+  --primary-strong: #5b2889;
   --primary-fg: #ffffff;
-  --primary-soft: #ede9fe;
-  --primary-text: #6d31a2;
+  --primary-soft: #efe8fb;
+  --primary-text: #6429a0;
   --accent: #4f46e5;
   --success: #047857;
-  --warning: #a16207;
-  --danger: #b91c1c;
-  --info: #0369a1;
-  --glow: rgba(109, 49, 162, 0.16);
-  --shadow: 0 10px 30px -14px rgba(76, 29, 149, 0.22);
-  --overlay: rgba(23, 19, 41, 0.45);
+  --warning: #92570a;
+  --danger: #b42318;
+  --info: #075985;
+  --focus: #6d31a2;
+  --glow: rgba(109, 49, 162, 0.14);
+  --shadow: 0 10px 28px -16px rgba(76, 29, 149, 0.28);
+  --shadow-soft: 0 1px 3px rgba(60, 30, 110, 0.08);
+  --overlay: rgba(31, 20, 51, 0.45);
+  --glass: 92%;
+  --scrim: linear-gradient(180deg, rgba(20, 12, 36, 0) 35%, rgba(20, 12, 36, 0.78) 100%);
+  --logo-plate: #ffffff;
+  --chart-1: #6d31a2;
+  --chart-2: #4f46e5;
+  --chart-3: #0284c7;
+  --chart-4: #047857;
+  --chart-5: #b45309;
+  --chart-6: #be185d;
+  --chart-7: #64748b;
+  --chart-grid: #e8e2f5;
+  --chart-muted: #d9d0ee;
 }
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-bg-tint: var(--bg-tint);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
@@ -68,6 +113,7 @@
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
   --color-primary-fg: var(--primary-fg);
   --color-primary-soft: var(--primary-soft);
   --color-primary-text: var(--primary-text);
@@ -76,9 +122,11 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-info: var(--info);
+  --color-focus: var(--focus);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
   --shadow-card: var(--shadow);
+  --shadow-soft: var(--shadow-soft);
   --radius-xl: 1rem;
   --radius-2xl: 1.25rem;
 }
@@ -112,7 +160,7 @@
     letter-spacing: -0.015em;
   }
   :focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
     border-radius: 6px;
   }
@@ -131,12 +179,12 @@
 }
 
 @utility glass {
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  background: color-mix(in srgb, var(--surface) var(--glass), transparent);
   backdrop-filter: blur(14px) saturate(140%);
 }
 
 @utility bg-brand {
-  background-image: linear-gradient(135deg, #6d31a2, #8b5cf6, #6366f1);
+  background-image: linear-gradient(135deg, #6d31a2, #7c3aed 55%, #5b54e6);
 }
 
 @utility text-brand {

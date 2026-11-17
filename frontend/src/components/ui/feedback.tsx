@@ -145,7 +145,7 @@ export function TagInput({
     }
   };
   return (
-    <div className="flex min-h-10 flex-wrap gap-1.5 rounded-xl border border-line bg-surface-2/60 p-1.5 transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+    <div className="flex min-h-10 flex-wrap gap-1.5 rounded-xl border border-line-strong bg-surface p-1.5 transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
       {value.map((item) => (
         <span key={item} className="inline-flex items-center gap-1 rounded-lg bg-primary-soft py-1 pr-1 pl-2.5 text-xs font-medium text-primary-text">
           {item}

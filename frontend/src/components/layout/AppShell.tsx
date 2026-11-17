@@ -1,24 +1,30 @@
 import * as Popover from "@radix-ui/react-popover";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ChevronsLeft, LogOut, Menu, Moon, Search, Settings, Sun, User } from "lucide-react";
+import { Bell, ChevronsLeft, LogOut, Menu, Search, Settings, User } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger, Drawer, Tooltip } from "@/components/ui/overlays";
 import { Input } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { useDebounced, useMe, useNotifications, useTheme } from "@/lib/hooks";
+import { useDebounced, useMe, useNotifications } from "@/lib/hooks";
+import { adoptAccountPreference } from "@/lib/theme";
 import { cn, STATUS_LABELS } from "@/lib/utils";
 import { AgentPill } from "./AgentPill";
 import { Logo } from "./Logo";
-import { NAV } from "./nav";
+import { isActive, MOBILE_TABS, NAV_GROUPS } from "./nav";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 
 interface SearchResults {
   jobs: { id: number; title: string; company: string | null; score: number; eligible: boolean }[];
   applications: { id: number; title: string; company: string | null; status: string }[];
 }
 
-function GlobalSearch() {
+/**
+ * Recherche globale (offres et candidatures du compte). La requête part 300 ms après la
+ * dernière frappe et à partir de 2 caractères ; Entrée ouvre la liste des offres filtrée.
+ */
+function GlobalSearch({ onNavigate }: { onNavigate?: () => void }) {
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
   const debounced = useDebounced(term.trim());
@@ -31,6 +37,7 @@ function GlobalSearch() {
   const go = (path: string) => {
     setOpen(false);
     setTerm("");
+    onNavigate?.();
     navigate(path);
   };
   const empty = data && !data.jobs.length && !data.applications.length;
@@ -100,74 +107,91 @@ function GlobalSearch() {
   );
 }
 
-function SidebarLinks({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+/**
+ * Liens de navigation groupés (barre latérale et menu mobile).
+ * `collapsed` n'affiche que les icônes, avec le libellé en infobulle et en `aria-label`.
+ */
+function NavLinks({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const { data } = useNotifications();
+  const location = useLocation();
+  const search = new URLSearchParams(location.search);
   return (
-    <nav aria-label="Navigation principale" className="flex flex-col gap-1">
-      {NAV.map(({ to, label, icon: Icon }) => {
-        const link = (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/"}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn(
-                "group relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
-                collapsed && "justify-center px-0",
-                isActive ? "bg-primary-soft text-primary-text" : "text-muted hover:bg-surface-2 hover:text-fg",
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && (
-                  <motion.span
-                    layoutId={onNavigate ? "nav-active-mobile" : "nav-active"}
-                    className="absolute top-2 bottom-2 left-0 w-1 rounded-full bg-brand"
-                  />
+    <nav aria-label="Navigation principale" className="flex flex-col gap-4">
+      {NAV_GROUPS.map((group, index) => (
+        <div key={group.label ?? index} role="group" aria-label={group.label ?? undefined} className="flex flex-col gap-0.5">
+          {group.label && !collapsed && <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">{group.label}</p>}
+          {group.label && collapsed && <span aria-hidden className="mx-3 mb-1 h-px bg-line" />}
+          {group.items.map((item) => {
+            const active = isActive(item, location.pathname, search);
+            const Icon = item.icon;
+            const link = (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                aria-label={collapsed ? item.label : undefined}
+                className={cn(
+                  "relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+                  collapsed && "justify-center px-0",
+                  active ? "bg-primary-soft text-primary-text" : "text-muted hover:bg-surface-2 hover:text-fg",
                 )}
+              >
+                {active && <span aria-hidden className="bg-brand absolute top-2 bottom-2 left-0 w-1 rounded-full" />}
                 <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
-                {!collapsed && <span className="truncate">{label}</span>}
-                {to === "/notifications" && !!data?.unread && (
+                {!collapsed && <span className="truncate">{item.label}</span>}
+                {item.to === "/notifications" && !!data?.unread && (
                   <span
                     className={cn(
-                      "grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white",
+                      "grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-fg",
                       collapsed ? "absolute top-1 right-1 h-4 min-w-4" : "ml-auto",
                     )}
                   >
                     {data.unread > 99 ? "99+" : data.unread}
+                    <span className="sr-only"> non lues</span>
                   </span>
                 )}
-              </>
-            )}
-          </NavLink>
-        );
-        return collapsed ? (
-          <Tooltip key={to} label={label}>
-            {link}
-          </Tooltip>
-        ) : (
-          link
-        );
-      })}
+              </Link>
+            );
+            return collapsed ? (
+              <Tooltip key={item.to} label={item.label}>
+                {link}
+              </Tooltip>
+            ) : (
+              link
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 }
 
+/**
+ * Coque de l'application connectée : barre latérale repliable (≥ 768 px), en-tête, zone de
+ * contenu, et sur mobile une barre d'onglets plus un menu complet en tiroir.
+ *
+ * État local : repli de la barre latérale (mémorisé dans `localStorage`) et ouverture du
+ * menu mobile. Effet : à l'arrivée des données du compte, la préférence de thème du compte
+ * est adoptée si l'appareil n'en a pas encore (voir lib/theme.ts).
+ */
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("ce-sidebar") === "collapsed");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { theme, setTheme } = useTheme();
   const { data: me } = useMe();
   const { data: notifications } = useNotifications();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
+  const search = new URLSearchParams(location.search);
 
   useEffect(() => {
     localStorage.setItem("ce-sidebar", collapsed ? "collapsed" : "open");
   }, [collapsed]);
+
+  useEffect(() => {
+    if (me) adoptAccountPreference(me.theme);
+  }, [me]);
 
   const logout = async () => {
     await api.post("/auth/logout");
@@ -177,24 +201,24 @@ export function AppShell() {
   const initials =
     (me?.full_name ?? "")
       .split(" ")
-      .map((p) => p[0])
+      .map((part) => part[0])
       .slice(0, 2)
       .join("")
       .toUpperCase() || "?";
+  const tabs = NAV_GROUPS.flatMap((group) => group.items).filter((item) => MOBILE_TABS.includes(item.to));
 
   return (
     <div className="flex min-h-dvh">
       <a
         href="#contenu"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-fg"
       >
         Aller au contenu
       </a>
 
-      {/* Barre latérale (ordinateur et tablette) */}
       <aside
         className={cn(
-          "glass sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line p-3 transition-[width] duration-300 md:flex",
+          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface p-3 transition-[width] duration-300 md:flex",
           collapsed ? "w-[68px]" : "w-64",
         )}
       >
@@ -202,10 +226,10 @@ export function AppShell() {
           <Logo collapsed={collapsed} />
         </Link>
         <div className="flex-1 overflow-y-auto">
-          <SidebarLinks collapsed={collapsed} />
+          <NavLinks collapsed={collapsed} />
         </div>
         <button
-          onClick={() => setCollapsed((c) => !c)}
+          onClick={() => setCollapsed((value) => !value)}
           aria-label={collapsed ? "Déplier la barre latérale" : "Replier la barre latérale"}
           aria-expanded={!collapsed}
           className={cn(
@@ -219,10 +243,7 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="glass sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-line px-4 sm:px-6">
-          <button className="rounded-lg p-2 text-muted hover:bg-surface-2 md:hidden" aria-label="Ouvrir le menu" onClick={() => setMobileOpen(true)}>
-            <Menu className="h-5 w-5" />
-          </button>
+        <header className="glass sticky top-0 z-40 flex h-16 items-center gap-2 border-b border-line px-3 sm:gap-3 sm:px-6">
           <Link to="/" className="md:hidden" aria-label="ChassEmploi — accueil">
             <Logo collapsed />
           </Link>
@@ -231,20 +252,13 @@ export function AppShell() {
           </div>
           <div className="ml-auto flex items-center gap-2">
             <AgentPill />
-            <Tooltip label={theme === "dark" ? "Passer au thème clair" : "Passer au thème sombre"}>
-              <button
-                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                aria-label={theme === "dark" ? "Passer au thème clair" : "Passer au thème sombre"}
-                className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface-2/60 text-muted transition-colors hover:text-fg"
-              >
-                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
-            </Tooltip>
+            {/* Sélecteur de thème toujours visible : libellés à partir de 1024 px, icônes en dessous. */}
+            <ThemeSwitcher />
             <Tooltip label="Notifications">
               <Link
                 to="/notifications"
                 aria-label={`Notifications${notifications?.unread ? ` (${notifications.unread} non lues)` : ""}`}
-                className="relative grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface-2/60 text-muted transition-colors hover:text-fg"
+                className="relative hidden h-10 w-10 place-items-center rounded-xl border border-line bg-surface-2 text-muted transition-colors hover:text-fg min-[420px]:grid"
               >
                 <Bell className="h-4 w-4" />
                 {!!notifications?.unread && <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-primary ring-2 ring-surface" />}
@@ -252,7 +266,7 @@ export function AppShell() {
             </Tooltip>
             <DropdownMenu>
               <DropdownTrigger asChild>
-                <button aria-label="Menu du profil" className="grid h-10 w-10 place-items-center rounded-xl bg-brand text-sm font-semibold text-white">
+                <button aria-label="Menu du profil" className="bg-brand grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-semibold text-white">
                   {initials}
                 </button>
               </DropdownTrigger>
@@ -277,17 +291,14 @@ export function AppShell() {
           </div>
         </header>
 
-        <main id="contenu" className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-10">
-          <div className="mb-4 sm:hidden">
-            <GlobalSearch />
-          </div>
+        <main id="contenu" className="mx-auto w-full max-w-[1320px] flex-1 px-4 pt-6 pb-28 sm:px-6 md:pb-12">
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.22 }}
+              transition={{ duration: 0.2 }}
             >
               <Outlet />
             </motion.div>
@@ -295,28 +306,43 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* Navigation mobile : barre d'onglets + menu complet dans un tiroir */}
       <nav aria-label="Navigation mobile" className="glass fixed inset-x-0 bottom-0 z-40 flex border-t border-line pb-[env(safe-area-inset-bottom)] md:hidden">
-        {NAV.filter((item) => item.mobile).map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/"}
-            className={({ isActive }) =>
-              cn("flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] font-medium", isActive ? "text-primary-text" : "text-muted")
-            }
-          >
-            <Icon className="h-5 w-5" aria-hidden />
-            {label
-              .replace("Explorer les offres", "Offres")
-              .replace("Mes candidatures", "Candidatures")
-              .replace("Tableau de bord", "Accueil")
-              .replace("Coach IA", "Coach")}
-          </NavLink>
-        ))}
+        {tabs.map((item) => {
+          const active = isActive(item, location.pathname, search);
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium",
+                active ? "text-primary-text" : "text-muted",
+              )}
+            >
+              <Icon className="h-5 w-5" aria-hidden />
+              {item.short ?? item.label}
+            </Link>
+          );
+        })}
+        <button
+          onClick={() => setMobileOpen(true)}
+          aria-haspopup="dialog"
+          className="flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted"
+        >
+          <Menu className="h-5 w-5" aria-hidden />
+          Menu
+        </button>
       </nav>
       <Drawer open={mobileOpen} onOpenChange={setMobileOpen} title="Menu">
-        <SidebarLinks onNavigate={() => setMobileOpen(false)} />
+        <div className="mb-5">
+          <GlobalSearch onNavigate={() => setMobileOpen(false)} />
+        </div>
+        <NavLinks onNavigate={() => setMobileOpen(false)} />
+        <div className="mt-6 border-t border-line pt-4">
+          <p className="mb-2 text-xs font-medium text-muted">Thème d'affichage</p>
+          <ThemeSwitcher showLabels />
+        </div>
       </Drawer>
     </div>
   );

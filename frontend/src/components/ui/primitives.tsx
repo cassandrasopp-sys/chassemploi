@@ -12,7 +12,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary: "bg-brand text-white shadow-[0_6px_20px_-8px_var(--glow)] hover:shadow-[0_8px_28px_-6px_var(--glow)] hover:brightness-110",
-        secondary: "bg-surface-2 text-fg border border-line hover:border-line-strong hover:bg-surface-3",
+        secondary: "bg-surface-2 text-fg border border-line-strong hover:bg-surface-3",
         ghost: "text-muted hover:text-fg hover:bg-surface-2",
         outline: "border border-line-strong text-primary-text hover:bg-primary-soft",
         danger: "bg-danger/15 text-danger border border-danger/30 hover:bg-danger/25",
@@ -43,7 +43,7 @@ export function Button({ className, variant, size, loading, disabled, children, 
 }
 
 const fieldBase =
-  "w-full rounded-xl border border-line bg-surface-2/60 px-3.5 text-sm text-fg placeholder:text-muted/70 transition-colors hover:border-line-strong focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:opacity-60";
+  "w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-fg placeholder:text-muted transition-colors hover:border-primary/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:opacity-60";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(fieldBase, "h-10", className)} {...props} />;
@@ -123,7 +123,7 @@ export function Card({ className, interactive, ...props }: ComponentProps<"div">
   return (
     <div
       className={cn(
-        "glass rounded-2xl border border-line shadow-card",
+        "rounded-2xl border border-line bg-surface shadow-soft",
         interactive &&
           "transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-[0_14px_40px_-16px_var(--glow)]",
         className,

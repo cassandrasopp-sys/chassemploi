@@ -1,3 +1,8 @@
+/**
+ * Carte d'offre des listes de recherche (dense, pensée pour être parcourue rapidement).
+ * Toute la carte est un lien vers la fiche ; le favori reste un bouton distinct, au-dessus.
+ * Une offre hors critères affiche son motif d'exclusion à la place du score.
+ */
 import { Banknote, Building2, CircleSlash, Clock, MapPin, Sparkles, Star } from "lucide-react";
 import { motion } from "motion/react";
 import { Link } from "react-router-dom";

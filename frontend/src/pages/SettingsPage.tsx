@@ -1,3 +1,12 @@
+/**
+ * Paramètres : profil, critères, sources, agent, compte.
+ *
+ * Profil et critères sont édités dans un brouillon local ; la barre « Modifications non
+ * enregistrées » n'apparaît que si le brouillon diffère des données du serveur. Enregistrer
+ * déclenche un recalcul immédiat des filtres et des scores (`/agent/rescore`), puis invalide
+ * les listes d'offres. L'onglet Sources montre l'état réel de chaque connecteur et la liste
+ * des sites sans accès automatisé. L'onglet Compte porte l'export et la suppression RGPD.
+ */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Download, ExternalLink, Link2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";

@@ -1,3 +1,12 @@
+/**
+ * Coach IA : conversation en flux continu.
+ *
+ * `streamCoach` lit le flux SSE de l'API : les fragments de texte complètent la bulle en
+ * cours, les événements d'outil affichent ce que le Coach consulte, une erreur s'affiche dans
+ * le fil. Pendant la réponse, les messages sont tenus dans un état local (`pending`) ; à la
+ * fin, la conversation est relue depuis le serveur, qui fait foi. La réponse peut être
+ * interrompue (AbortController), et le flux est coupé si la page est quittée.
+ */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, MessagesSquare, Plus, SendHorizontal, Square, Trash2 } from "lucide-react";
 import { motion } from "motion/react";

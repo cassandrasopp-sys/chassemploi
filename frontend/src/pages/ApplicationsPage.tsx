@@ -1,3 +1,15 @@
+/**
+ * Suivi des candidatures : tableau, Kanban, calendrier, et fiche détaillée en tiroir.
+ *
+ * Règle centrale : rien n'est envoyé par l'application. Passer une candidature à « Envoyée »
+ * (sélecteur, bouton ou glisser-déposer) ouvre toujours `ConfirmSentDialog`, et l'envoi est
+ * enregistré comme une déclaration de l'utilisatrice.
+ *
+ * L'URL porte l'état de la page : `id` (fiche ouverte), `vue` (kanban, calendrier), `filtre`
+ * (a-terminer, relances : populations des compteurs de l'accueil, filtrées par le serveur) et
+ * `statut` (liste de statuts, depuis « Ma progression »). Toute mutation invalide les caches
+ * des candidatures, de l'accueil et de la progression.
+ */
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -57,7 +69,7 @@ function useUpdateApplication() {
   return useMutation({
     mutationFn: ({ id, ...body }: { id: number } & Record<string, unknown>) => api.patch<Application>(`/applications/${id}`, body),
     onSuccess: () => {
-      for (const key of ["applications", "application", "app-stats", "calendar", "dashboard"]) queryClient.invalidateQueries({ queryKey: [key] });
+      for (const key of ["applications", "application", "app-stats", "calendar", "home", "progress"]) queryClient.invalidateQueries({ queryKey: [key] });
     },
     onError: (error: ApiError) => toast.error(error.message),
   });
@@ -565,16 +577,34 @@ export default function ApplicationsPage() {
   const update = useUpdateApplication();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const openId = params.get("id") ? Number(params.get("id")) : null;
-  const open = (id: number | null) => setParams(id ? { id: String(id) } : {}, { replace: true });
+  // Paramètres d'URL : `id` (fiche ouverte), `vue` (onglet), `filtre` (population d'un compteur de
+  // l'accueil, appliquée côté serveur) et `statut` (liste de statuts, depuis « Ma progression »).
+  const view = params.get("vue") === "calendrier" ? "calendar" : params.get("vue") === "kanban" ? "kanban" : "table";
+  const focus = params.get("filtre") === "a-terminer" ? "incomplete" : params.get("filtre") === "relances" ? "followups" : undefined;
+  const statuses = params.get("statut")?.split(",").filter(Boolean) ?? [];
+  const setParam = (key: string, value: string | null) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  };
+  const open = (id: number | null) => setParam("id", id ? String(id) : null);
 
-  const { data, isLoading, error, refetch } = useQuery({ queryKey: ["applications"], queryFn: () => api.get<ListResponse>("/applications") });
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["applications", focus ?? "all"],
+    queryFn: () => api.get<ListResponse>("/applications", { focus }),
+  });
   const stats = useQuery({ queryKey: ["app-stats"], queryFn: () => api.get<Stats>("/applications/stats/summary") });
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return (data?.items ?? []).filter(
-      (a) => (!statusFilter || a.status === statusFilter) && (!term || `${a.title} ${a.company ?? ""}`.toLowerCase().includes(term)),
+      (a) =>
+        (!statusFilter || a.status === statusFilter) &&
+        (!statuses.length || statuses.includes(a.status)) &&
+        (!term || `${a.title} ${a.company ?? ""}`.toLowerCase().includes(term)),
     );
-  }, [data, search, statusFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `statuses` est dérivé de `params`
+  }, [data, search, statusFilter, params]);
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const app = data?.items.find((a) => a.id === active.id);
@@ -631,7 +661,7 @@ export default function ApplicationsPage() {
           />
         </Card>
       ) : (
-        <Tabs defaultValue="table">
+        <Tabs value={view} onValueChange={(value) => setParam("vue", value === "calendar" ? "calendrier" : value === "kanban" ? "kanban" : null)}>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <TabsList>
               <TabsTrigger value="table">

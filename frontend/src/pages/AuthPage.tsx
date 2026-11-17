@@ -1,3 +1,11 @@
+/**
+ * Connexion et inscription (même écran, deux modes).
+ *
+ * Validation côté client avec Zod (mêmes règles que l'API : 10 caractères minimum à
+ * l'inscription) ; l'API reste l'autorité et son message d'erreur est affiché tel quel.
+ * Après succès, le cache de `/auth/me` est invalidé puis l'utilisatrice est renvoyée vers la
+ * page qu'elle visait.
+ */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, FileText, Radar, ShieldCheck } from "lucide-react";

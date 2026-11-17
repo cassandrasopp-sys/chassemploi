@@ -1,3 +1,8 @@
+/**
+ * Notifications de l'agent : nouvelles offres au-dessus du seuil d'alerte, relances et
+ * entretiens à venir, incidents de collecte. Ouvrir une notification la marque comme lue et
+ * mène à l'élément concerné ; l'état « non lue » est donné par un texte et une pastille.
+ */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bell, Bot, CalendarClock, CheckCheck, Sparkles, Trash2 } from "lucide-react";
 import { motion } from "motion/react";

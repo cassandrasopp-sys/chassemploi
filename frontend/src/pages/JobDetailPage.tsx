@@ -1,3 +1,12 @@
+/**
+ * Fiche d'une offre : l'essentiel d'abord (score, contrat, salaire, actions), puis l'annonce
+ * et le détail de la compatibilité par dimension.
+ *
+ * Ouvrir la fiche marque l'offre comme consultée côté serveur. L'analyse affichée est celle
+ * de Claude si elle existe pour l'état actuel de l'offre et du profil, sinon le score
+ * heuristique ; la provenance est toujours indiquée. Mutations : analyse IA à la demande,
+ * création du dossier de candidature, favori, masquage, ouverture d'une conversation du Coach.
+ */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -264,6 +273,9 @@ export default function JobDetailPage() {
               }
             />
             <div className="space-y-4 px-5 pt-4 pb-5">
+              <p className="text-xs text-muted">
+                Estimation de la compatibilité entre l'annonce et votre profil, sur 100. Ce n'est pas une probabilité d'embauche.
+              </p>
               {analysis?.summary && <p className="text-sm leading-relaxed">{analysis.summary}</p>}
               {analysis &&
                 Object.entries(analysis.dimensions).map(([key, dim]) => (

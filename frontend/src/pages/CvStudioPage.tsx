@@ -1,3 +1,15 @@
+/**
+ * CV Studio : versions de CV, CV importés, lettres de motivation.
+ *
+ * - Versions : créées depuis le profil ou depuis un import structuré ; aperçu « papier »,
+ *   choix du modèle, export PDF/DOCX, contrôle ATS déterministe.
+ * - Adaptation à une offre : crée une NOUVELLE version dont chaque modification proposée par
+ *   l'IA est acceptée ou refusée une à une ; celles qui touchent à un fait sont signalées.
+ * - Imports : dépôt PDF/DOCX, texte extrait, contrôle ATS, structuration par l'IA à la demande.
+ *
+ * Sans clé API, les actions IA sont désactivées et un bandeau l'explique ; tout le reste
+ * (création depuis le profil, export, contrôle ATS, rédaction manuelle) fonctionne.
+ */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, FileText, FileUp, Mail, Plus, ScanSearch, Sparkles, Star, Trash2, Wand2, X } from "lucide-react";
 import { useRef, useState } from "react";

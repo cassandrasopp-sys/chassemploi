@@ -1,3 +1,12 @@
+/**
+ * Destinations et marché : comparaison des pays de la recherche.
+ *
+ * Données réelles uniquement : salaires publiés dans les offres du compte, indices de niveau
+ * des prix Eurostat, taux de change BCE. Le « pouvoir d'achat estimé » est étiqueté comme
+ * estimation ; aucune fiscalité n'est calculée (liens vers les simulateurs officiels). La
+ * réputation d'un employeur vient d'une recherche web par l'IA, chaque affirmation étant
+ * classée fait vérifié, opinion ou estimation, avec sa source.
+ */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Building2, ExternalLink, Info, LineChart, MessageCircle, Scale, Sparkles } from "lucide-react";
 import { useState } from "react";

@@ -1,3 +1,11 @@
+/**
+ * Recruiter Finder : contacts professionnels publics liés à une offre.
+ *
+ * Deux origines, toujours distinguées à l'écran : « Extraire de l'annonce » (ce que
+ * l'employeur a publié, plus des liens de recherche à ouvrir soi-même — sans IA) et la
+ * recherche web par l'IA, dont chaque contact garde l'URL où il a été trouvé. Le niveau de
+ * confiance et la source sont visibles sur chaque carte. Aucune adresse n'est devinée.
+ */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Copy, ExternalLink, Globe, Mail, MessageSquareText, ScanSearch, Sparkles, Trash2, User, Users, UserSearch } from "lucide-react";
 import { useState } from "react";

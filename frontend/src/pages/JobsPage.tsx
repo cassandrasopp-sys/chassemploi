@@ -1,3 +1,13 @@
+/**
+ * Liste des offres, déclinée en trois vues : Explorer, Recommandations, Favoris.
+ *
+ * Tous les filtres vivent dans l'URL (partageable, conservée au retour arrière) et sont
+ * appliqués côté serveur : `q`, `country`, `contract`, `source`, `work_mode`, `min_score`,
+ * `eligibility`, `with_salary`, `analyzed`, `sort`, `page`, plus `lieu` (recherche d'accueil)
+ * et `nouvelles=1` (compteur « Nouvelles offres à examiner »). La saisie libre est envoyée
+ * 300 ms après la dernière frappe ; pendant un rechargement, la liste précédente reste
+ * affichée pour éviter un saut de mise en page.
+ */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Play, Plus, Search, SlidersHorizontal, Sparkles, Star } from "lucide-react";
 import { useState } from "react";
@@ -121,6 +131,10 @@ export default function JobsPage({ view }: { view: View }) {
   const page = Number(get("page") || 1);
   const query = {
     q: debouncedSearch,
+    // « lieu » vient de la recherche d'accueil ; « nouvelles » du compteur d'action (même population).
+    location: get("lieu"),
+    unseen: get("nouvelles") === "1",
+    new_since_days: get("nouvelles") === "1" ? 14 : undefined,
     country: get("country") ? [get("country")] : undefined,
     contract: get("contract") ? [get("contract")] : undefined,
     source: get("source") ? [get("source")] : undefined,
@@ -140,7 +154,8 @@ export default function JobsPage({ view }: { view: View }) {
   const facets = useQuery({ queryKey: ["facets"], queryFn: () => api.get<Facets>("/jobs/facets") });
   const totalPages = jobs.data ? Math.max(1, Math.ceil(jobs.data.total / jobs.data.page_size)) : 1;
   const hasFilters =
-    ["country", "contract", "source", "work_mode", "min_score", "with_salary", "analyzed", "eligibility"].some((k) => params.has(k)) || !!debouncedSearch;
+    ["country", "contract", "source", "work_mode", "min_score", "with_salary", "analyzed", "eligibility", "lieu", "nouvelles"].some((k) => params.has(k)) ||
+    !!debouncedSearch;
 
   return (
     <>

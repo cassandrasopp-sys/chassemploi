@@ -47,6 +47,7 @@ def _contact_out(c: RecruiterContact) -> dict[str, Any]:
 
 
 def _save_contacts(db: Any, user: User, job: Job, items: list[dict[str, Any]]) -> None:
+    """Enregistre les contacts d'une offre sans doublon (même type, email, URL et nom)."""
     existing = {(c.kind, c.email, c.url, c.name) for c in db.scalars(
         select(RecruiterContact).where(RecruiterContact.user_id == user.id, RecruiterContact.job_id == job.id))}  # fmt: skip
     for item in items:
@@ -122,6 +123,7 @@ def delete_contact(contact_id: int, user: CurrentUser, db: DB) -> None:
 
 @router.post("/recruiters/messages")
 def outreach_messages(payload: MessagesIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Rédige par l'IA une note LinkedIn (300 caractères au plus), un message et un email pour une offre."""
     job = get_job(db, payload.job_id)
     contact = None
     if payload.contact_id is not None:
@@ -200,6 +202,7 @@ def market_overview(user: CurrentUser, db: DB) -> dict[str, Any]:
 def market_companies(
     user: CurrentUser, db: DB, limit: int = Query(default=30, ge=1, le=100)
 ) -> list[dict[str, Any]]:
+    """Entreprises ayant le plus d'offres conformes dans le compte, avec le meilleur score obtenu."""
     rows = db.execute(
         select(Job.company, func.count(), func.max(JobMatch.score), func.min(Job.country))
         .join(JobMatch, (JobMatch.job_id == Job.id) & (JobMatch.user_id == user.id))

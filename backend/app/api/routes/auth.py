@@ -78,6 +78,7 @@ class CriteriaIn(BaseModel):
 
 
 def _set_session(response: Response, user: User) -> None:
+    """Pose le cookie de session : httpOnly (illisible en JavaScript), SameSite=Lax, Secure si configuré."""
     settings = get_settings()
     response.set_cookie(
         SESSION_COOKIE,
@@ -92,6 +93,12 @@ def _set_session(response: Response, user: User) -> None:
 
 @router.post("/auth/register", status_code=201, dependencies=[Depends(rate_limit("register", 5, 3600))])
 def register(payload: RegisterIn, response: Response, db: DB) -> dict[str, Any]:
+    """Crée un compte et ouvre la session.
+
+    Limite : 5 tentatives par heure et par adresse IP. Erreurs : 403 si les inscriptions sont
+    fermées, 409 si l'adresse existe déjà, 422 si le mot de passe fait moins de 10 caractères.
+    Le profil et les critères sont initialisés depuis `services/defaults.py`.
+    """
     if not get_settings().allow_registration:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Les inscriptions sont fermées sur cette instance.")
     if db.scalar(select(User).where(User.email == payload.email.lower())):
@@ -103,6 +110,11 @@ def register(payload: RegisterIn, response: Response, db: DB) -> dict[str, Any]:
 
 @router.post("/auth/login", dependencies=[Depends(rate_limit("login", 10, 300))])
 def login(payload: LoginIn, response: Response, db: DB) -> dict[str, Any]:
+    """Ouvre une session.
+
+    Limite : 10 tentatives par 5 minutes et par adresse IP. Le même message 401 est renvoyé
+    pour un compte inconnu et un mot de passe faux, afin de ne pas révéler quels comptes existent.
+    """
     user = db.scalar(select(User).where(User.email == payload.email.lower()))
     # Même message pour un compte inconnu et un mauvais mot de passe (pas d'énumération de comptes).
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
@@ -113,6 +125,7 @@ def login(payload: LoginIn, response: Response, db: DB) -> dict[str, Any]:
 
 @router.post("/auth/logout", status_code=204)
 def logout(response: Response) -> None:
+    """Efface le cookie de session du navigateur (le jeton reste valide jusqu'à son expiration)."""
     response.delete_cookie(SESSION_COOKIE, path="/")
 
 
@@ -127,6 +140,11 @@ def me(user: CurrentUser) -> dict[str, Any]:
 
 @router.post("/auth/password", status_code=204)
 def change_password(payload: PasswordIn, response: Response, user: CurrentUser, db: DB) -> None:
+    """Change le mot de passe après vérification de l'ancien.
+
+    Incrémente `token_version` : tous les jetons émis auparavant deviennent invalides, donc
+    toutes les autres sessions sont déconnectées. La session courante reçoit un nouveau cookie.
+    """
     if not verify_password(payload.current_password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mot de passe actuel incorrect.")
     user.password_hash = hash_password(payload.new_password)
@@ -137,6 +155,7 @@ def change_password(payload: PasswordIn, response: Response, user: CurrentUser, 
 
 @router.patch("/account")
 def update_account(payload: AccountIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Met à jour le nom affiché et la préférence de thème du compte (light, dark ou system)."""
     if payload.full_name is not None:
         user.full_name = payload.full_name.strip()
     if payload.theme is not None:
@@ -147,11 +166,16 @@ def update_account(payload: AccountIn, user: CurrentUser, db: DB) -> dict[str, A
 
 @router.get("/account/export")
 def export_account(user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Export complet des données personnelles du compte (droit d'accès et de portabilité RGPD)."""
     return accounts.export_user_data(db, user)
 
 
 @router.delete("/account", status_code=204)
 def delete_account(payload: LoginIn, response: Response, user: CurrentUser, db: DB) -> None:
+    """Supprime définitivement le compte, ses données et ses fichiers.
+
+    Action irréversible : l'adresse et le mot de passe sont redemandés (400 s'ils ne correspondent pas).
+    """
     # Action irréversible : le mot de passe est redemandé.
     if payload.email.lower() != user.email or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Confirmation invalide.")
@@ -170,6 +194,7 @@ def get_profile(user: CurrentUser) -> dict[str, Any]:
 
 @router.put("/profile")
 def update_profile(payload: ProfileIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Remplace le profil professionnel. Les compétences sont dédoublonnées ; rien n'est ajouté automatiquement."""
     data = payload.model_dump()
     data["skills"] = list(dict.fromkeys(s.strip() for s in data["skills"] if s.strip()))
     for key, value in data.items():
@@ -185,6 +210,11 @@ def get_criteria(user: CurrentUser) -> dict[str, Any]:
 
 @router.put("/criteria")
 def update_criteria(payload: CriteriaIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Remplace les critères de recherche.
+
+    Erreurs 422 : expérience minimale supérieure au maximum, ou toutes les pondérations à zéro.
+    Les pondérations sont bornées à 0–100 ; le client appelle ensuite /agent/rescore pour recalculer.
+    """
     if payload.experience_min_years > payload.experience_max_years:
         raise HTTPException(422, "L'expérience minimale dépasse le maximum.")
     data = payload.model_dump()

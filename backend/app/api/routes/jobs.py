@@ -38,6 +38,7 @@ class ManualJobIn(BaseModel):
 
 
 def _base_query(user_id: int):
+    """Offres rattachées au compte, hors doublons inter-sources (une annonce n'apparaît qu'une fois)."""
     return (
         select(Job, JobMatch)
         .join(JobMatch, (JobMatch.job_id == Job.id) & (JobMatch.user_id == user_id))
@@ -68,6 +69,13 @@ def list_jobs(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, Any]:
+    """Liste paginée des offres du compte, filtrée et triée.
+
+    Par défaut : offres conformes aux critères impératifs, non expirées, non masquées, triées par
+    score décroissant. `unseen` et `new_since_days` reproduisent la population du compteur
+    « Nouvelles offres à examiner » ; `location` accepte une ville ou un pays. 422 si un paramètre
+    est hors bornes.
+    """
     stmt = _base_query(user.id)
     if q and q.strip():
         like = f"%{q.strip()}%"
@@ -147,6 +155,11 @@ def facets(user: CurrentUser, db: DB) -> dict[str, Any]:
 
 @router.post("/manual", status_code=201)
 def add_manual(payload: ManualJobIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Ajoute une offre saisie à la main (sources sans intégration autorisée).
+
+    L'offre passe par la même normalisation que les offres collectées (contrat, salaire, langues,
+    compétences) puis est notée immédiatement. Idempotent par URL pour un même compte.
+    """
     url = str(payload.url)
     raw = RawJob(
         source="manual", external_id=norm.sha(user.id, url)[:40], title=payload.title, url=url,
@@ -164,6 +177,11 @@ def add_manual(payload: ManualJobIn, user: CurrentUser, db: DB) -> dict[str, Any
 
 @router.get("/{job_id}")
 def job_detail(job_id: int, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Fiche complète d'une offre et de sa correspondance.
+
+    Effet de bord voulu : la première consultation pose `seen_at`, ce qui retire l'offre du
+    compteur « Nouvelles offres à examiner ». 404 si l'offre n'existe pas.
+    """
     job = get_job(db, job_id)
     match = get_match(db, user, job_id, create=True)
     if match is not None and match.seen_at is None:
@@ -177,6 +195,7 @@ def job_detail(job_id: int, user: CurrentUser, db: DB) -> dict[str, Any]:
 
 @router.post("/{job_id}/favorite")
 def set_favorite(job_id: int, payload: FlagIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Ajoute ou retire l'offre des favoris du compte (crée la correspondance si nécessaire)."""
     match = get_match(db, user, job_id, create=True)
     assert match is not None
     match.is_favorite = payload.value
@@ -186,6 +205,7 @@ def set_favorite(job_id: int, payload: FlagIn, user: CurrentUser, db: DB) -> dic
 
 @router.post("/{job_id}/hide")
 def set_hidden(job_id: int, payload: FlagIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Masque ou réaffiche l'offre : une offre masquée sort des listes et des compteurs."""
     match = get_match(db, user, job_id, create=True)
     assert match is not None
     match.is_hidden = payload.value

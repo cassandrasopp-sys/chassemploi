@@ -18,6 +18,9 @@ Plateforme de recherche d'emploi et de préparation de candidatures : un agent c
 | Apply Center | Dossier de candidature, préremplissage, suivi tableau / Kanban / calendrier | Aucune |
 | Analyse du marché | Salaires publiés, niveaux de prix Eurostat, taux BCE, réputation d'entreprise sourcée (IA) | Eurostat et BCE (publics) |
 | Coach IA | Conversation en streaming avec outils de lecture sur vos données | Clé Anthropic |
+| Accueil | Recherche, quatre compteurs d'action, prochaine étape, sélection d'offres, destinations illustrées | Aucune |
+| Ma progression | Indicateurs par cohorte, graphiques avec tableau de données, qualité des opportunités | Aucune |
+| Thèmes | Jour, Nuit ou Système, mémorisé par appareil et synchronisé avec le compte | Aucune |
 | Agent planifié | Worker qui exécute collecte, scoring, analyse et alertes en continu | Aucune |
 
 Sans clé Anthropic, l'application reste pleinement utilisable avec le score heuristique ; chaque fonction IA affiche alors « non configurée » au lieu d'un résultat.
@@ -43,7 +46,7 @@ cd backend
 .venv/Scripts/python -m app.workers.main
 ```
 
-Créez votre compte sur `http://localhost:5173/inscription`, puis lancez une collecte depuis le tableau de bord.
+Créez votre compte sur `http://localhost:5173/inscription`, puis lancez une collecte depuis l'accueil.
 
 > Sous Windows, placez le projet dans un dossier au chemin court (par exemple `C:\dev\chassemploi`) : au-delà de 260 caractères, Python ne peut plus charger ses bibliothèques natives.
 
@@ -100,6 +103,10 @@ La CI GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) exé
 
 ## Documentation
 
+- [Carte du projet, lancement, tests, diagnostic](docs/carte-du-projet.md)
+- [Indicateurs : formules, populations, périodes](docs/kpi.md)
+- [Interface : thèmes, navigation, graphiques](docs/design.md)
+- [Images : origine, droits, ressources à fournir](docs/images.md)
 - [Architecture et décisions techniques](docs/architecture.md)
 - [Déploiement et exploitation](docs/deploiement.md)
 - [Sécurité et RGPD](docs/securite.md)

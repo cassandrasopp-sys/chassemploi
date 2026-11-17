@@ -67,6 +67,7 @@ class EventPatch(BaseModel):
 
 
 def _add_event(app: Application, kind: str, label: str, **payload: Any) -> None:
+    """Ajoute une entrée à l'historique de la candidature (les changements de statut y sont tous tracés)."""
     app.events.append(ApplicationEvent(kind=kind, label=label, payload=payload))
 
 
@@ -106,6 +107,11 @@ def list_applications(user: CurrentUser, db: DB, status_filter: str | None = Que
 
 @router.post("", status_code=201)
 def create_application(payload: ApplicationIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Crée une candidature, depuis une offre (`job_id`) ou libre (titre saisi).
+
+    Une offre ne donne lieu qu'à une candidature par compte : un second appel renvoie l'existante.
+    422 si le statut initial est « envoyée » : l'envoi passe toujours par la confirmation explicite.
+    """
     _check_status(payload.status)
     if payload.status == "sent":
         raise HTTPException(
@@ -158,6 +164,12 @@ def get_application(app_id: int, user: CurrentUser, db: DB) -> dict[str, Any]:
 
 @router.patch("/{app_id}")
 def update_application(app_id: int, payload: ApplicationPatch, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Met à jour une candidature (statut, notes, documents, relance).
+
+    Passage à « envoyée » : exige `confirm_sent` (409 sinon), pose la date d'envoi et marque l'envoi
+    comme déclaré par l'utilisatrice — jamais comme un accusé de réception technique. Chaque
+    changement de statut est écrit dans l'historique, sur lequel reposent les indicateurs de résultat.
+    """
     app = owned(db, Application, app_id, user)
     if payload.cv_version_id is not None:
         owned(db, CVVersion, payload.cv_version_id, user)
@@ -199,6 +211,7 @@ def delete_application(app_id: int, user: CurrentUser, db: DB) -> None:
 
 @router.post("/{app_id}/events", status_code=201)
 def add_event(app_id: int, payload: EventIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Ajoute une note, un entretien, une relance, un document ou un accusé de réception automatique à la candidature."""
     app = owned(db, Application, app_id, user)
     event = ApplicationEvent(kind=payload.kind, label=payload.label, scheduled_for=payload.scheduled_for)
     app.events.append(event)
@@ -321,6 +334,7 @@ def application_package(app_id: int, user: CurrentUser, db: DB) -> dict[str, Any
 
 @router.get("/stats/summary")
 def application_stats(user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Synthèse des candidatures du compte par statut (les indicateurs par cohorte sont dans /progress)."""
     apps = db.scalars(select(Application).where(Application.user_id == user.id)).unique().all()
     sent = [a for a in apps if a.sent_at]
     answered = [

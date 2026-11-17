@@ -28,6 +28,12 @@ class RunIn(BaseModel):
 
 @router.post("/agent/run", status_code=202, dependencies=[Depends(rate_limit("agent-run", 6, 600))])
 def run_agent(payload: RunIn, background: BackgroundTasks, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Lance le pipeline de l'agent en tâche de fond et répond aussitôt (202).
+
+    Une seule exécution à la fois par compte : 409 si une autre est en cours. Limite : 6 lancements
+    par 10 minutes. L'avancement se suit via /agent/status ; la tâche survit à la requête mais pas
+    à un arrêt du processus (elle est alors marquée « interrompue » au redémarrage).
+    """
     if (running := pipeline.is_running(db, user.id)) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Une exécution est déjà en cours (n° {running.id}).")
     run = pipeline.start_run(db, user.id, "manual")
@@ -43,6 +49,7 @@ def rescore(user: CurrentUser, db: DB) -> dict[str, int]:
 
 @router.post("/agent/check-links", status_code=202)
 def check_links(background: BackgroundTasks, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Lance en tâche de fond la vérification HTTP des annonces (seuls 404 et 410 marquent une expiration)."""
     run = pipeline.start_run(db, user.id, "manual", kind="link_check")
     background.add_task(pipeline.check_links, run.id)
     return run_out(run)
@@ -50,6 +57,9 @@ def check_links(background: BackgroundTasks, user: CurrentUser, db: DB) -> dict[
 
 @router.get("/agent/status")
 def agent_status(user: CurrentUser, db: DB) -> dict[str, Any]:
+    """État de l'agent pour l'en-tête : exécution en cours, dernière exécution, IA configurée ou non,
+    présence du worker planifié (battement de cœur de moins de 3 minutes) et prochaine collecte.
+    """
     settings = get_settings()
     running = pipeline.is_running(db, user.id)
     last = db.scalar(
@@ -76,6 +86,7 @@ def agent_status(user: CurrentUser, db: DB) -> dict[str, Any]:
 def list_runs(
     user: CurrentUser, db: DB, limit: int = Query(default=20, ge=1, le=100)
 ) -> list[dict[str, Any]]:
+    """Historique des exécutions du compte, avec le détail par source (volumes, doublons, erreurs, durée)."""
     runs = db.scalars(
         select(TaskRun).where(TaskRun.user_id == user.id).order_by(TaskRun.started_at.desc()).limit(limit)
     )
@@ -224,6 +235,7 @@ def dashboard(user: CurrentUser, db: DB, days: int = Query(default=30, ge=1, le=
 
 @router.get("/search")
 def global_search(user: CurrentUser, db: DB, q: str = Query(min_length=2, max_length=100)) -> dict[str, Any]:
+    """Recherche de l'en-tête : jusqu'à 6 offres et 5 candidatures du compte dont le titre ou l'entreprise contient `q`."""
     like = f"%{q.strip()}%"
     jobs = db.execute(
         select(Job, JobMatch).join(JobMatch, (JobMatch.job_id == Job.id) & (JobMatch.user_id == user.id))

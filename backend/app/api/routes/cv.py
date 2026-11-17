@@ -56,6 +56,7 @@ class LetterUpdate(BaseModel):
 
 
 def _download(data: bytes, fmt: str, name: str) -> Response:
+    """Réponse de téléchargement ; le nom de fichier est réduit aux caractères sûrs pour l'en-tête HTTP."""
     safe = "".join(c if c.isalnum() or c in "-_ " else "_" for c in name).strip()[:80] or "document"
     return Response(
         data, media_type=_MIME[fmt], headers={"Content-Disposition": f'attachment; filename="{safe}.{fmt}"'}
@@ -83,6 +84,12 @@ def list_documents(user: CurrentUser, db: DB) -> list[dict[str, Any]]:
 
 @router.post("/documents", status_code=201)
 async def upload_document(file: UploadFile, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Importe un CV (PDF ou DOCX).
+
+    Sécurité : taille plafonnée (413 au-delà), type vérifié par signature binaire et non par
+    l'extension (422 sinon), fichier stocké sous un nom aléatoire. Retourne le texte extrait et le
+    contrôle ATS déterministe, sans appel à l'IA.
+    """
     limit = get_settings().max_upload_mb * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
@@ -159,6 +166,10 @@ def list_versions(user: CurrentUser, db: DB) -> list[dict[str, Any]]:
 
 @router.post("/versions", status_code=201)
 def create_version(payload: VersionCreate, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Crée une version éditable de CV depuis le profil, ou depuis un CV importé déjà structuré par l'IA.
+
+    409 si le document source n'a pas encore été analysé.
+    """
     if payload.source == "document":
         if payload.document_id is None:
             raise HTTPException(422, "document_id requis.")
@@ -279,6 +290,11 @@ def _apply_changes(version: CVVersion) -> None:
 def decide_change(
     version_id: int, change_id: int, payload: ChangeDecision, user: CurrentUser, db: DB
 ) -> dict[str, Any]:
+    """Accepte, refuse ou remet en attente une modification proposée par l'IA.
+
+    Le contenu est reconstruit depuis la version de base en n'appliquant que les modifications
+    acceptées : refuser après coup annule donc proprement la modification.
+    """
     version = owned(db, CVVersion, version_id, user)
     changes = copy.deepcopy(version.changes)
     target = next((c for c in changes if c.get("id") == change_id), None)
@@ -296,6 +312,7 @@ def decide_change(
 def export_version(
     version_id: int, user: CurrentUser, db: DB, format: ExportFormat = Query(default="pdf")
 ) -> Response:
+    """Exporte la version en PDF ou DOCX avec le modèle choisi."""
     version = owned(db, CVVersion, version_id, user)
     builder = cv_export.cv_pdf if format == "pdf" else cv_export.cv_docx
     return _download(builder(version.content, version.template), format, version.title)
@@ -323,6 +340,10 @@ def list_letters(user: CurrentUser, db: DB) -> list[dict[str, Any]]:
 
 @router.post("/letters", status_code=201)
 def create_letter(payload: LetterCreate, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Crée une lettre, vide ou générée par l'IA à partir du profil et d'une offre.
+
+    Sans clé API, la génération renvoie 503 et aucune lettre n'est créée.
+    """
     letter = CoverLetter(user_id=user.id, job_id=payload.job_id, title=payload.title, content=payload.content)
     extra: dict[str, Any] = {}
     if payload.generate:

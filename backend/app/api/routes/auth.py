@@ -41,6 +41,13 @@ class AccountIn(BaseModel):
     theme: str | None = Field(default=None, pattern="^(dark|light|system)$")
 
 
+class SkillGroup(BaseModel):
+    """Catégorie de compétences affichée sur le CV (« Langages : Python, PHP »)."""
+
+    label: str = Field(min_length=1, max_length=60)
+    items: list[str] = Field(max_length=40)
+
+
 class ProfileIn(BaseModel):
     headline: str = Field(default="", max_length=300)
     summary: str = Field(default="", max_length=4000)
@@ -52,6 +59,12 @@ class ProfileIn(BaseModel):
     education: list[dict[str, str]] = Field(default_factory=list, max_length=20)
     certifications: list[str] = Field(default_factory=list, max_length=50)
     languages: list[dict[str, str]] = Field(default_factory=list, max_length=15)
+    projects: list[dict[str, str]] = Field(default_factory=list, max_length=40)
+    skill_groups: list[SkillGroup] = Field(default_factory=list, max_length=20)
+    qualities: list[str] = Field(default_factory=list, max_length=20)
+    nationality: str = Field(default="", max_length=100)
+    birth_date: str = Field(default="", max_length=30)
+    work_permit: str = Field(default="", max_length=200)
 
 
 class CountryRule(BaseModel):
@@ -197,6 +210,12 @@ def update_profile(payload: ProfileIn, user: CurrentUser, db: DB) -> dict[str, A
     """Remplace le profil professionnel. Les compétences sont dédoublonnées ; rien n'est ajouté automatiquement."""
     data = payload.model_dump()
     data["skills"] = list(dict.fromkeys(s.strip() for s in data["skills"] if s.strip()))
+    data["qualities"] = [q.strip() for q in data["qualities"] if q.strip()]
+    data["skill_groups"] = [
+        {"label": g["label"].strip(), "items": [i.strip() for i in g["items"] if i.strip()]}
+        for g in data["skill_groups"]
+        if g["label"].strip() and any(i.strip() for i in g["items"])
+    ]
     for key, value in data.items():
         setattr(user.profile, key, value)
     db.commit()

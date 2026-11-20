@@ -92,12 +92,19 @@ export const api = {
   },
 };
 
-/** Télécharge un fichier protégé par la session (export PDF/DOCX). */
-export async function download(path: string, fallbackName: string) {
+/** Récupère un fichier protégé par la session (aperçu PDF, export). */
+export async function fetchFile(path: string): Promise<{ blob: Blob; name: string | null }> {
   const response = await fetch(`/api${path}`, { credentials: "include" });
   if (!response.ok) throw new ApiError(response.status, errorMessage(await response.json().catch(() => null), response.status));
-  const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
-  const url = URL.createObjectURL(await response.blob());
+  const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? null;
+  return { blob: await response.blob(), name };
+}
+
+/** Télécharge un fichier protégé par la session (export PDF/DOCX). */
+export async function download(path: string, fallbackName: string) {
+  const { blob, name: served } = await fetchFile(path);
+  const name = served ?? fallbackName;
+  const url = URL.createObjectURL(blob);
   const link = Object.assign(document.createElement("a"), { href: url, download: name });
   link.click();
   URL.revokeObjectURL(url);

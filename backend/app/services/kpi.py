@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.core.time import ensure_utc, utcnow
 from app.models import Application, CoverLetter, CVVersion, Job, JobMatch, User
+from app.services.scoring import all_profile_skills
 
 # Fuseau d'affichage des regroupements calendaires (semaines). Les dates restent stockées en UTC.
 APP_TIMEZONE = ZoneInfo("Europe/Paris")
@@ -65,7 +66,7 @@ DEFINITIONS: dict[str, dict[str, str]] = {
     "incomplete_applications": {
         "label": "Dossiers à terminer",
         "formula": "Candidatures « en préparation » auxquelles il manque au moins un élément de la checklist : "
-        "CV sélectionné, lettre sélectionnée, lien officiel de candidature.",
+        "CV sélectionné, CV adapté au pays de l'offre, lettre sélectionnée, lien officiel de candidature.",
         "population": "Candidatures au statut « Dossier en préparation ».",
         "period": "État à l'instant du calcul.",
         "exclusions": "Tous les autres statuts.",
@@ -221,9 +222,21 @@ def classify_salary(minimum: float | None, maximum: float | None, threshold: flo
 
 
 def application_checklist(application: Application, official_url: str | None) -> list[dict[str, Any]]:
-    """Checklist unique d'un dossier de candidature (réutilisée par la fiche et par le compteur)."""
+    """Checklist unique d'un dossier de candidature (réutilisée par la fiche et par le compteur).
+
+    « CV adapté au pays » : le CV choisi doit avoir été préparé pour le pays de l'offre (usages
+    de rubriques, informations personnelles, niveaux de langue). Sans pays connu pour l'offre,
+    l'élément est considéré comme rempli : rien ne permet de le vérifier.
+    """
+    cv = application.cv_version
+    country = (application.country or "").upper()
     return [
         {"key": "cv", "label": "CV sélectionné", "done": application.cv_version_id is not None},
+        {
+            "key": "cv_country",
+            "label": "CV adapté au pays de l'offre",
+            "done": cv is not None and (not country or (cv.country or "").upper() == country),
+        },
         {
             "key": "letter",
             "label": "Lettre de motivation sélectionnée",
@@ -247,7 +260,7 @@ def profile_checklist(user: User) -> list[dict[str, Any]]:
     return [
         {"key": "headline", "label": "Titre professionnel", "done": bool(profile.headline.strip())},
         {"key": "location", "label": "Ville de résidence", "done": bool(profile.location.strip())},
-        {"key": "skills", "label": "Au moins 5 compétences", "done": len(profile.skills or []) >= 5},
+        {"key": "skills", "label": "Au moins 5 compétences", "done": len(all_profile_skills(profile)) >= 5},
         {
             "key": "experience_dates",
             "label": "Une expérience avec ses dates",

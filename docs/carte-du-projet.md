@@ -21,6 +21,7 @@
 | `frontend/src/components/jobs` | Cartes d'offre |
 | `frontend/src/pages` | Un fichier par écran, chargé à la demande |
 | `frontend/public/images` | Photographies sous licence libre (voir `docs/images.md`) |
+| `backend/app/assets/fonts` | Police CMU du modèle de CV « LaTeX classique » (licence OFL, voir `docs/cv.md`) |
 | `docs` | Documentation |
 
 Sens des dépendances côté serveur : `api → services → models`, `services → connectors`, `services → ai`. Les connecteurs et la couche IA n'importent jamais les routes.

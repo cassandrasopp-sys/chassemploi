@@ -16,6 +16,7 @@ from app.models import (
     TaskRun,
     User,
 )
+from app.services import cv_conventions
 
 
 def user_out(user: User) -> dict[str, Any]:
@@ -146,6 +147,7 @@ def cv_document_out(doc: CVDocument, *, full: bool = False) -> dict[str, Any]:
 def cv_version_out(version: CVVersion, *, full: bool = False) -> dict[str, Any]:
     data: dict[str, Any] = {
         "id": version.id, "title": version.title, "template": version.template, "origin": version.origin,
+        "country": version.country, "country_label": cv_conventions.convention_for(version.country).label,
         "job_id": version.job_id, "source_document_id": version.source_document_id,
         "pending_changes": sum(1 for c in version.changes or [] if c.get("status") == "pending"),
         "created_at": version.created_at, "updated_at": version.updated_at,

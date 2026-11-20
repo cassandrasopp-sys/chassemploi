@@ -1,8 +1,10 @@
 /**
  * CV Studio : versions de CV, CV importés, lettres de motivation.
  *
- * - Versions : créées depuis le profil ou depuis un import structuré ; aperçu « papier »,
- *   choix du modèle, export PDF/DOCX, contrôle ATS déterministe.
+ * - Versions : créées depuis le profil ou depuis un import structuré. Chaque version a un
+ *   pays : ses usages (intitulés, informations personnelles, niveaux de langue) s'appliquent à
+ *   l'export. L'aperçu affiche le PDF réellement exporté (même moteur), pas une imitation.
+ * - Import analysé : peut remplir les rubriques choisies du profil (projets compris).
  * - Adaptation à une offre : crée une NOUVELLE version dont chaque modification proposée par
  *   l'IA est acceptée ou refusée une à une ; celles qui touchent à un fait sont signalées.
  * - Imports : dépôt PDF/DOCX, texte extrait, contrôle ATS, structuration par l'IA à la demande.
@@ -11,15 +13,15 @@
  * (création depuis le profil, export, contrôle ATS, rédaction manuelle) fonctionne.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, FileText, FileUp, Mail, Plus, ScanSearch, Sparkles, Star, Trash2, Wand2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { Check, Download, ExternalLink, FileText, FileUp, Globe2, Mail, Plus, ScanSearch, Sparkles, Star, Trash2, UserRoundPen, Wand2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AiNotice, EmptyState, ListSkeleton, PageHeader } from "@/components/ui/feedback";
 import { Dialog, Drawer, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlays";
 import { Badge, Button, Card, Field, Input, Progress, Select, Skeleton, Textarea } from "@/components/ui/primitives";
-import { api, ApiError, download } from "@/lib/api";
+import { api, ApiError, download, fetchFile } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
-import type { AtsReport, CoverLetter, CVChange, CVContent, CVDocument, CVVersion, Job, Paginated } from "@/lib/types";
+import type { AtsReport, CountryConvention, CoverLetter, CVChange, CVDocument, CVVersion, Job, Paginated } from "@/lib/types";
 import { cn, formatDate, SCORE_COLORS, scoreTone } from "@/lib/utils";
 
 interface Template {
@@ -36,6 +38,91 @@ const CHANGE_KINDS: Record<string, string> = {
   emphasis: "Mise en avant",
   country_convention: "Convention du pays",
 };
+
+const PROFILE_SECTIONS = [
+  { key: "identity", label: "Titre, résumé et coordonnées" },
+  { key: "experiences", label: "Expériences" },
+  { key: "projects", label: "Projets" },
+  { key: "education", label: "Formation" },
+  { key: "skills", label: "Compétences (et catégories)" },
+  { key: "languages", label: "Langues" },
+  { key: "qualities", label: "Qualités" },
+] as const;
+
+/** Usages de CV par pays (pays de la recherche d'abord). */
+function useConventions() {
+  return useQuery({
+    queryKey: ["cv-conventions"],
+    queryFn: () => api.get<{ countries: CountryConvention[]; default: CountryConvention }>("/cv/conventions"),
+    staleTime: Infinity,
+  });
+}
+
+function CountrySelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const { data } = useConventions();
+  const known = data?.countries ?? [];
+  return (
+    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      {!known.some((c) => c.code === value) && <option value={value}>{value}</option>}
+      {known.map((c) => (
+        <option key={c.code} value={c.code}>
+          {c.label}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+/** Repères affichés pour le pays choisi : ce que l'export change, et ce qu'il ne fait pas (traduire). */
+function ConventionPanel({ code }: { code: string }) {
+  const { data } = useConventions();
+  const convention = data?.countries.find((c) => c.code === code) ?? (data ? { ...data.default, code } : null);
+  if (!convention) return null;
+  return (
+    <div className="rounded-xl border border-line bg-surface-2/50 p-3 text-sm">
+      <p className="flex items-center gap-1.5 font-medium">
+        <Globe2 className="h-4 w-4 text-primary-text" aria-hidden /> Usages appliqués : {convention.label}
+      </p>
+      <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-muted">
+        {convention.notes.map((note) => (
+          <li key={note}>{note}</li>
+        ))}
+      </ul>
+      {convention.working_language_note && <p className="mt-2 text-xs text-warning">{convention.working_language_note}</p>}
+    </div>
+  );
+}
+
+/** Aperçu du PDF exporté, rendu par le lecteur PDF du navigateur. */
+function PdfPreview({ versionId, stamp }: { versionId: number; stamp: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    fetchFile(`/cv/versions/${versionId}/preview`)
+      .then(({ blob }) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch((e: ApiError) => !cancelled && setError(e.message));
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [versionId, stamp]);
+  if (error) return <p className="text-sm text-danger">{error}</p>;
+  if (!url) return <Skeleton className="aspect-[210/297] w-full" />;
+  return (
+    <div className="space-y-2">
+      <iframe title="Aperçu du CV" src={`${url}#toolbar=0&view=FitH`} className="aspect-[210/297] w-full rounded-xl border border-line bg-white" />
+      <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary-text underline-offset-2 hover:underline">
+        <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Ouvrir le PDF en grand (utile sur téléphone)
+      </a>
+    </div>
+  );
+}
 
 function useJobOptions() {
   return useQuery({ queryKey: ["jobs", "options"], queryFn: () => api.get<Paginated<Job>>("/jobs", { page_size: 60, sort: "score" }) });
@@ -155,6 +242,20 @@ function DocumentsTab() {
     },
   });
   const primary = useMutation({ mutationFn: (id: number) => api.post(`/cv/documents/${id}/primary`), onSuccess: refresh });
+  const [sections, setSections] = useState<string[]>(["projects", "skills", "qualities"]);
+  const applyToProfile = useMutation({
+    mutationFn: () => api.post<{ updated: string[] }>(`/cv/documents/${openId}/apply-to-profile`, { sections }),
+    onSuccess: async ({ updated }) => {
+      await api.post("/agent/rescore");
+      for (const key of ["profile", "jobs", "dashboard"]) queryClient.invalidateQueries({ queryKey: [key] });
+      toast.success("Profil mis à jour", {
+        description: updated.length
+          ? `Rubriques remplacées : ${updated.map((k) => PROFILE_SECTIONS.find((s) => s.key === k)?.label ?? k).join(", ")}.`
+          : "Le CV ne contenait rien pour ces rubriques.",
+      });
+    },
+    onError: (e: ApiError) => toast.error(e.message),
+  });
   const toVersion = useMutation({
     mutationFn: (doc: CVDocument) =>
       api.post<CVVersion>("/cv/versions", { title: doc.filename.replace(/\.(pdf|docx)$/i, ""), source: "document", document_id: doc.id }),
@@ -257,9 +358,36 @@ function DocumentsTab() {
                   <ParsedList title="Problèmes de lisibilité relevés" items={doc.parsed.ats_issues} />
                   <ParsedList title="Pistes d'amélioration" items={doc.parsed.improvement_suggestions} />
                   <p className="text-muted">
-                    {doc.parsed.content.experiences.length} expérience(s), {doc.parsed.content.education.length} formation(s),{" "}
-                    {doc.parsed.content.skills.length} compétence(s) repérées.
+                    {doc.parsed.content.experiences.length} expérience(s), {doc.parsed.content.projects?.length ?? 0} projet(s),{" "}
+                    {doc.parsed.content.education.length} formation(s), {doc.parsed.content.skills.length} compétence(s) repérées.
                   </p>
+                  <fieldset className="rounded-xl border border-line p-3">
+                    <legend className="px-1 text-sm font-medium">Remplir mon profil avec ce CV</legend>
+                    <p className="mb-2 text-xs text-muted">Les rubriques cochées du profil sont remplacées par celles du CV. Une rubrique vide dans le CV ne vide pas le profil.</p>
+                    <div className="grid gap-1.5 sm:grid-cols-2">
+                      {PROFILE_SECTIONS.map((section) => (
+                        <label key={section.key} className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-[var(--color-primary)]"
+                            checked={sections.includes(section.key)}
+                            onChange={(e) => setSections(e.target.checked ? [...sections, section.key] : sections.filter((k) => k !== section.key))}
+                          />
+                          {section.label}
+                        </label>
+                      ))}
+                    </div>
+                    <Button
+                      className="mt-3"
+                      variant="secondary"
+                      size="sm"
+                      disabled={!sections.length}
+                      loading={applyToProfile.isPending}
+                      onClick={() => window.confirm("Remplacer ces rubriques de votre profil par le contenu du CV ?") && applyToProfile.mutate()}
+                    >
+                      <UserRoundPen className="h-4 w-4" aria-hidden /> Mettre à jour mon profil
+                    </Button>
+                  </fieldset>
                   <Button variant="outline" loading={toVersion.isPending} onClick={() => toVersion.mutate(doc)}>
                     <Plus className="h-4 w-4" aria-hidden /> Créer une version éditable
                   </Button>
@@ -315,74 +443,6 @@ function ParsedList({ title, items }: { title: string; items: string[] }) {
 
 /* ------------------------------------------------------------------ Versions */
 
-function CvPreview({ content, accent }: { content: CVContent; accent: string }) {
-  const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <section className="mt-4">
-      <h4 className="border-b pb-1 text-[11px] font-bold tracking-wider uppercase" style={{ color: accent, borderColor: accent }}>
-        {title}
-      </h4>
-      <div className="mt-1.5">{children}</div>
-    </section>
-  );
-  // Aperçu « papier » : fond blanc quel que soit le thème, comme le document exporté.
-  return (
-    <div className="rounded-xl bg-white p-6 text-[12.5px] leading-relaxed text-[#1f2937] shadow-inner">
-      <p className="text-xl font-bold" style={{ color: accent }}>
-        {content.full_name || "Nom à compléter"}
-      </p>
-      {content.headline && <p className="font-medium">{content.headline}</p>}
-      <p className="text-[11px] text-[#4b5563]">{[content.email, content.phone, content.location, content.linkedin].filter(Boolean).join("  |  ")}</p>
-      {content.summary && (
-        <Section title="Profil">
-          <p>{content.summary}</p>
-        </Section>
-      )}
-      {!!content.experiences.length && (
-        <Section title="Expérience professionnelle">
-          {content.experiences.map((exp, i) => (
-            <div key={i} className="mb-2">
-              <p className="font-semibold">{[exp.title, exp.company].filter(Boolean).join(" — ")}</p>
-              <p className="text-[11px] text-[#4b5563] italic">
-                {[[exp.start, exp.end].filter(Boolean).join(" – "), exp.location].filter(Boolean).join("  |  ")}
-              </p>
-              <ul className="list-disc pl-4">
-                {exp.bullets.map((b, j) => (
-                  <li key={j}>{b}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </Section>
-      )}
-      {!!content.education.length && (
-        <Section title="Formation">
-          {content.education.map((edu, i) => (
-            <p key={i}>
-              <span className="font-semibold">{[edu.degree, edu.school].filter(Boolean).join(" — ")}</span>{" "}
-              <span className="text-[11px] text-[#4b5563]">{[edu.start, edu.end].filter(Boolean).join(" – ")}</span>
-            </p>
-          ))}
-        </Section>
-      )}
-      {!!content.skills.length && (
-        <Section title="Compétences">
-          <p>{content.skills.join(", ")}</p>
-        </Section>
-      )}
-      {!!content.languages.length && (
-        <Section title="Langues">
-          <p>{content.languages.map((l) => (l.level ? `${l.name} (${l.level})` : l.name)).join(", ")}</p>
-        </Section>
-      )}
-      {!!content.certifications.length && (
-        <Section title="Certifications">
-          <p>{content.certifications.join(", ")}</p>
-        </Section>
-      )}
-    </div>
-  );
-}
-
 function VersionDrawer({ id, onClose }: { id: number | null; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { data: me } = useMe();
@@ -406,7 +466,9 @@ function VersionDrawer({ id, onClose }: { id: number | null; onClose: () => void
     mutationFn: () => api.post<CVVersion>(`/cv/versions/${id}/tailor`, { job_id: Number(jobId) }),
     onSuccess: () => {
       refresh();
-      toast.success("Version adaptée créée", { description: "Validez chaque proposition dans la nouvelle version." });
+      toast.success("Version adaptée créée", {
+        description: "Elle suit les usages du pays de l'offre. Validez chaque proposition dans la nouvelle version.",
+      });
       onClose();
     },
   });
@@ -418,7 +480,6 @@ function VersionDrawer({ id, onClose }: { id: number | null; onClose: () => void
       onClose();
     },
   });
-  const accent = templates.data?.find((t) => t.key === version?.template)?.accent ?? "#6D31A2";
   const changes = (version?.changes ?? []).filter((c): c is CVChange & { id: number } => c.id !== "meta");
   const meta = version?.changes?.find((c) => c.id === "meta");
   const exportAs = (format: "pdf" | "docx") =>
@@ -436,7 +497,7 @@ function VersionDrawer({ id, onClose }: { id: number | null; onClose: () => void
         <Skeleton className="h-96 w-full" />
       ) : (
         <div className="space-y-6">
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          <div className="grid gap-3 sm:grid-cols-[1fr_11rem] sm:items-end">
             <Field label="Modèle" htmlFor="v-template">
               <Select id="v-template" value={version.template} onChange={(e) => patch.mutate({ template: e.target.value })}>
                 {templates.data?.map((t) => (
@@ -446,6 +507,12 @@ function VersionDrawer({ id, onClose }: { id: number | null; onClose: () => void
                 ))}
               </Select>
             </Field>
+            <Field label="Pays de candidature" htmlFor="v-country">
+              <CountrySelect id="v-country" value={version.country} onChange={(country) => patch.mutate({ country })} />
+            </Field>
+          </div>
+          <ConventionPanel code={version.country} />
+          <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => exportAs("pdf")}>
               <Download className="h-4 w-4" aria-hidden /> PDF
             </Button>
@@ -526,7 +593,7 @@ function VersionDrawer({ id, onClose }: { id: number | null; onClose: () => void
 
           <section>
             <h3 className="mb-2 text-sm font-semibold">Aperçu avant export</h3>
-            <CvPreview content={version.content} accent={accent} />
+            <PdfPreview versionId={version.id} stamp={`${version.updated_at}-${version.template}-${version.country}`} />
           </section>
 
           {version.ats && (
@@ -538,8 +605,8 @@ function VersionDrawer({ id, onClose }: { id: number | null; onClose: () => void
           <section className="border-t border-line pt-4">
             <h3 className="text-sm font-semibold">Adapter à une offre</h3>
             <p className="mb-3 text-xs text-muted">
-              Claude propose des reformulations et mises en avant ciblées, sans inventer de compétence ni d'expérience. Une nouvelle version est créée ;
-              celle-ci reste intacte.
+              Claude propose des reformulations et mises en avant ciblées, sans inventer de compétence ni d'expérience. Une nouvelle version est créée
+              aux usages du pays de l'offre ; celle-ci reste intacte.
             </p>
             {tailor.isError ? <AiNotice error={tailor.error} className="mb-3" /> : !me?.ai_configured && <AiNotice className="mb-3" />}
             <div className="flex flex-wrap gap-2">
@@ -565,8 +632,13 @@ function VersionsTab() {
   const queryClient = useQueryClient();
   const [openId, setOpenId] = useState<number | null>(null);
   const versions = useQuery({ queryKey: ["cv-versions"], queryFn: () => api.get<CVVersion[]>("/cv/versions") });
+  const conventions = useConventions();
+  const [country, setCountry] = useState("FR");
   const create = useMutation({
-    mutationFn: () => api.post<CVVersion>("/cv/versions", { title: `CV — ${new Date().toLocaleDateString("fr-FR")}`, source: "profile" }),
+    mutationFn: () => {
+      const label = conventions.data?.countries.find((c) => c.code === country)?.label ?? country;
+      return api.post<CVVersion>("/cv/versions", { title: `CV — ${label}`, source: "profile", country });
+    },
     onSuccess: (v) => {
       queryClient.invalidateQueries({ queryKey: ["cv-versions"] });
       setOpenId(v.id);
@@ -575,7 +647,10 @@ function VersionsTab() {
   });
   return (
     <>
-      <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex flex-wrap items-end justify-end gap-2">
+        <Field label="Pour le pays" htmlFor="new-country" className="w-44">
+          <CountrySelect id="new-country" value={country} onChange={setCountry} />
+        </Field>
         <Button loading={create.isPending} onClick={() => create.mutate()}>
           <Plus className="h-4 w-4" aria-hidden /> Créer depuis mon profil
         </Button>
@@ -602,6 +677,7 @@ function VersionsTab() {
               <p className="mt-1 text-xs text-muted">Modifiée le {formatDate(v.updated_at)}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <Badge tone={v.origin === "tailored" ? "info" : "neutral"}>{ORIGIN_LABELS[v.origin]}</Badge>
+                <Badge tone="primary">{v.country_label}</Badge>
                 {v.pending_changes > 0 && <Badge tone="warning">{v.pending_changes} proposition(s) à valider</Badge>}
               </div>
             </Card>

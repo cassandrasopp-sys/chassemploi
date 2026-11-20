@@ -14,7 +14,7 @@ from app.api.deps import DB, CurrentUser, ai_http_error, get_job, owned
 from app.api.serializers import cv_document_out, cv_version_out, letter_out
 from app.core.config import get_settings
 from app.models import CoverLetter, CVDocument, CVVersion, User
-from app.services import cv_export, cv_files
+from app.services import cv_conventions, cv_export, cv_files
 
 router = APIRouter(prefix="/cv", tags=["cv studio"])
 ExportFormat = Literal["pdf", "docx"]
@@ -25,12 +25,15 @@ class VersionCreate(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     source: Literal["profile", "document"] = "profile"
     document_id: int | None = None
-    template: str = "moderne"
+    template: str = cv_export.DEFAULT_TEMPLATE
+    #: Pays dont les usages s'appliquent à l'export (code ISO-2).
+    country: str = Field(default="FR", pattern="^[A-Z]{2}$")
 
 
 class VersionUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=300)
     template: str | None = None
+    country: str | None = Field(default=None, pattern="^[A-Z]{2}$")
     content: dict[str, Any] | None = None
 
 
@@ -145,6 +148,62 @@ def analyze_document(doc_id: int, user: CurrentUser, db: DB) -> dict[str, Any]:
     return {**cv_document_out(doc, full=True), "ats": cv_files.ats_check(doc.text)}
 
 
+class ApplyToProfileIn(BaseModel):
+    """Rubriques du profil à remplacer par celles du CV analysé (confirmées par l'utilisatrice)."""
+
+    sections: list[
+        Literal["identity", "experiences", "projects", "education", "skills", "languages", "qualities"]
+    ] = Field(min_length=1)
+
+
+@router.post("/documents/{doc_id}/apply-to-profile")
+def apply_to_profile(doc_id: int, payload: ApplyToProfileIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Remplace les rubriques choisies du profil par le contenu d'un CV importé et analysé.
+
+    Seules les rubriques demandées sont touchées, et uniquement par ce qui figure dans le CV :
+    une rubrique vide dans le CV ne vide pas le profil. 409 si le document n'a pas été analysé.
+    Le score des offres est recalculé au prochain passage de l'agent ou via /agent/rescore.
+    """
+    doc = owned(db, CVDocument, doc_id, user)
+    if not doc.parsed:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Analysez d'abord ce CV pour en extraire la structure.")
+    content = doc.parsed["content"]
+    profile = user.profile
+    updated: list[str] = []
+
+    def lines(items: list[str]) -> str:
+        return "\n".join(i for i in items if i)
+
+    if "identity" in payload.sections:
+        for field_name, key in (("headline", "headline"), ("summary", "summary"), ("location", "location"),
+                                ("phone", "phone"), ("linkedin_url", "linkedin")):  # fmt: skip
+            if content.get(key):
+                setattr(profile, field_name, content[key])
+        updated.append("identity")
+    mapping = {
+        "experiences": lambda: [{"title": e["title"], "company": e["company"], "location": e["location"], "start": e["start"],
+                                 "end": e["end"], "description": lines(e["bullets"])} for e in content.get("experiences", [])],
+        "projects": lambda: [{"title": p["title"], "organization": p["organization"], "start": p["start"], "end": p["end"],
+                              "description": lines(p["bullets"])} for p in content.get("projects", [])],
+        "education": lambda: [{"degree": e["degree"], "school": e["school"], "start": e["start"], "end": e["end"],
+                               "description": e["details"]} for e in content.get("education", [])],
+        "languages": lambda: [{"name": lang["name"], "level": lang["level"]} for lang in content.get("languages", [])],
+        "qualities": lambda: list(content.get("qualities", [])),
+    }  # fmt: skip
+    for section, build in mapping.items():
+        if section in payload.sections and (value := build()):
+            setattr(profile, section, value)
+            updated.append(section)
+    if "skills" in payload.sections and (content.get("skills") or content.get("skill_groups")):
+        groups = [g for g in content.get("skill_groups", []) if g.get("label") and g.get("items")]
+        profile.skill_groups = groups
+        flat = list(content.get("skills", [])) + [i for g in groups for i in g["items"]]
+        profile.skills = list(dict.fromkeys(s.strip() for s in flat if s.strip()))
+        updated.append("skills")
+    db.commit()
+    return {"updated": updated}
+
+
 @router.delete("/documents/{doc_id}", status_code=204)
 def delete_document(doc_id: int, user: CurrentUser, db: DB) -> None:
     doc = owned(db, CVDocument, doc_id, user)
@@ -182,7 +241,7 @@ def create_version(payload: VersionCreate, user: CurrentUser, db: DB) -> dict[st
     else:
         content, origin = cv_files.content_from_profile(user, user.profile), "profile"
     version = CVVersion(user_id=user.id, title=payload.title, template=cv_export.get_template(payload.template).key,
-                        content=content, base_content=copy.deepcopy(content), origin=origin,
+                        country=payload.country, content=content, base_content=copy.deepcopy(content), origin=origin,
                         source_document_id=payload.document_id if payload.source == "document" else None)  # fmt: skip
     db.add(version)
     db.commit()
@@ -207,6 +266,8 @@ def update_version(version_id: int, payload: VersionUpdate, user: CurrentUser, d
         version.title = payload.title
     if payload.template is not None:
         version.template = cv_export.get_template(payload.template).key
+    if payload.country is not None:
+        version.country = payload.country
     if payload.content is not None:
         version.content = payload.content
     db.commit()
@@ -225,7 +286,9 @@ def tailor_version(version_id: int, payload: TailorIn, user: CurrentUser, db: DB
     source = owned(db, CVVersion, version_id, user)
     job = get_job(db, payload.job_id)
     try:
-        tailored, model = ai_documents.tailor_cv(source.content, job)
+        tailored, model = ai_documents.tailor_cv(
+            source.content, job, cv_conventions.convention_for(job.country)
+        )
     except Exception as exc:  # noqa: BLE001
         raise ai_http_error(exc) from exc
     changes = [
@@ -234,6 +297,8 @@ def tailor_version(version_id: int, payload: TailorIn, user: CurrentUser, db: DB
     ]
     version = CVVersion(
         user_id=user.id, title=f"{source.title} — {job.company or job.title}"[:300], template=source.template,
+        # La version adaptée suit les usages du pays de l'offre (à défaut, ceux de la version source).
+        country=(job.country or source.country or "FR").upper(),
         content=copy.deepcopy(source.content), base_content=copy.deepcopy(source.content), origin="tailored",
         job_id=job.id, source_document_id=source.source_document_id, ai_model=model,
         changes=[*changes, {"id": "meta", "status": "info", "ats_keywords": tailored.ats_keywords,
@@ -315,7 +380,26 @@ def export_version(
     """Exporte la version en PDF ou DOCX avec le modèle choisi."""
     version = owned(db, CVVersion, version_id, user)
     builder = cv_export.cv_pdf if format == "pdf" else cv_export.cv_docx
-    return _download(builder(version.content, version.template), format, version.title)
+    return _download(builder(version.content, version.template, version.country), format, version.title)
+
+
+@router.get("/versions/{version_id}/preview")
+def preview_version(version_id: int, user: CurrentUser, db: DB) -> Response:
+    """PDF affiché dans la page (aperçu fidèle à l'export : même moteur de rendu)."""
+    version = owned(db, CVVersion, version_id, user)
+    pdf = cv_export.cv_pdf(version.content, version.template, version.country)
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": "inline"})
+
+
+@router.get("/conventions")
+def conventions(user: CurrentUser) -> dict[str, Any]:
+    """Usages de CV par pays, pour les pays de la recherche puis les autres pays répertoriés."""
+    codes = [c["code"] for c in user.criteria.countries or []]
+    codes += [code for code in cv_conventions.CONVENTIONS if code not in codes]
+    return {
+        "countries": [cv_conventions.as_dict(cv_conventions.convention_for(code)) for code in codes],
+        "default": cv_conventions.as_dict(cv_conventions.DEFAULT_CONVENTION),
+    }
 
 
 # ---------------------------------------------------------------- Lettres de motivation

@@ -106,8 +106,14 @@ def hard_filters(job: Job, criteria: SearchCriteria) -> list[str]:
     return reasons
 
 
+def all_profile_skills(profile: Profile) -> list[str]:
+    """Compétences du profil : liste principale plus celles saisies dans les catégories du CV."""
+    grouped = [item for group in profile.skill_groups or [] for item in group.get("items", [])]
+    return list(dict.fromkeys([*(profile.skills or []), *grouped]))
+
+
 def _score_skills(job: Job, profile: Profile) -> tuple[Dimension, list[str], list[str]]:
-    profile_skills = {norm.canonical_skill(s) for s in profile.skills}
+    profile_skills = {norm.canonical_skill(s) for s in all_profile_skills(profile)}
     job_skills = list(job.skills or [])
     if not job_skills:
         return Dimension(50, ["Aucune compétence identifiable dans l'annonce : note neutre."]), [], []
@@ -360,7 +366,7 @@ def score_job(job: Job, profile: Profile, criteria: SearchCriteria) -> MatchResu
 
 def profile_hash(profile: Profile, criteria: SearchCriteria) -> str:
     return norm.sha(
-        sorted(profile.skills or []), profile.languages, profile.experiences, profile.education,
+        sorted(all_profile_skills(profile)), profile.languages, profile.experiences, profile.education,
         criteria.target_roles, criteria.excluded_keywords, criteria.countries, criteria.weights,
         criteria.experience_max_years,
     )  # fmt: skip

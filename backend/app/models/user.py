@@ -53,6 +53,17 @@ class Profile(Base):
     certifications: Mapped[list[str]] = mapped_column(JSON, default=list)
     # [{name, level}] — niveau CECRL (A1..C2) ou "natif"
     languages: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
+    # [{title, organization, start, end, description}] — projets académiques ou personnels.
+    projects: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # [{label, items: [...]}] — compétences regroupées pour l'affichage du CV (« Langages : Python, PHP »).
+    # Le score utilise `skills` ET ces groupes : une compétence saisie ici compte aussi.
+    skill_groups: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    qualities: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Informations personnelles facultatives : jamais affichées en France (pratique déconseillée),
+    # affichées seulement si renseignées et si les usages du pays visé les attendent (voir cv_conventions).
+    nationality: Mapped[str] = mapped_column(String(100), default="")
+    birth_date: Mapped[str] = mapped_column(String(30), default="")
+    work_permit: Mapped[str] = mapped_column(String(200), default="")
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     user: Mapped[User] = relationship(back_populates="profile")

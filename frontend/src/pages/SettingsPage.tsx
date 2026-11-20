@@ -17,7 +17,7 @@ import { Dialog, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@/comp
 import { Badge, Button, Card, CardHeader, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { api, ApiError } from "@/lib/api";
 import { useAgentStatus, useMe, useRunAgent } from "@/lib/hooks";
-import type { CountryRule, Criteria, Profile, SourceInfo, TaskRun } from "@/lib/types";
+import type { CountryRule, Criteria, Profile, SkillGroup, SourceInfo, TaskRun } from "@/lib/types";
 import { CONTRACT_LABELS, COUNTRY_LABELS, formatDateTime, formatRelative, sourceLabel } from "@/lib/utils";
 
 const WEIGHT_LABELS: Record<string, string> = {
@@ -64,19 +64,8 @@ function ProfileTab() {
   }, [query.data]);
   const save = useMutation({
     mutationFn: async (profile: Profile) => {
-      const { headline, summary, location, phone, linkedin_url, skills, experiences, education, certifications, languages } = profile;
-      const saved = await api.put<Profile>("/profile", {
-        headline,
-        summary,
-        location,
-        phone,
-        linkedin_url,
-        skills,
-        experiences,
-        education,
-        certifications,
-        languages,
-      });
+      // updated_at est calculé par le serveur : retiré de l'envoi (undefined n'est pas sérialisé).
+      const saved = await api.put<Profile>("/profile", { ...profile, updated_at: undefined });
       await api.post("/agent/rescore");
       return saved;
     },
@@ -94,6 +83,16 @@ function ProfileTab() {
     set(
       key,
       draft[key].map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+    );
+  const setProject = (index: number, field: keyof Profile["projects"][number], value: string) =>
+    set(
+      "projects",
+      draft.projects.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+    );
+  const setGroup = (index: number, value: Partial<SkillGroup>) =>
+    set(
+      "skill_groups",
+      draft.skill_groups.map((group, i) => (i === index ? { ...group, ...value } : group)),
     );
   const dirty = JSON.stringify(draft) !== JSON.stringify(query.data);
 
@@ -126,6 +125,37 @@ function ProfileTab() {
         <Field label="Certifications obtenues" htmlFor="p-certs" hint="Uniquement celles que vous détenez réellement.">
           <TagInput id="p-certs" value={draft.certifications} onChange={(v) => set("certifications", v)} placeholder="PL-900…" />
         </Field>
+        <Field label="Qualités" htmlFor="p-qualities" hint="Affichées sur le CV séparées par « | ».">
+          <TagInput id="p-qualities" value={draft.qualities} onChange={(v) => set("qualities", v)} placeholder="Rigueur, Autonomie…" />
+        </Field>
+      </Section>
+
+      <Section
+        title="Compétences par catégorie"
+        description="Présentation du CV : « Langages : Python, PHP ». Si vous en créez, elles remplacent la liste simple sur le CV ; elles comptent aussi dans le score."
+      >
+        {draft.skill_groups.map((group, i) => (
+          <div key={i} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-[11rem_1fr_auto] sm:items-start">
+            <Input aria-label="Catégorie" placeholder="Catégorie (ex. Langages)" value={group.label} onChange={(e) => setGroup(i, { label: e.target.value })} />
+            <TagInput id={`p-group-${i}`} value={group.items} onChange={(items) => setGroup(i, { items })} placeholder="Python, PHP…" />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Retirer la catégorie"
+              onClick={() =>
+                set(
+                  "skill_groups",
+                  draft.skill_groups.filter((_, j) => j !== i),
+                )
+              }
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        ))}
+        <Button variant="secondary" size="sm" onClick={() => set("skill_groups", [...draft.skill_groups, { label: "", items: [] }])}>
+          <Plus className="h-3.5 w-3.5" aria-hidden /> Ajouter une catégorie
+        </Button>
       </Section>
 
       <Section title="Langues">
@@ -210,7 +240,7 @@ function ProfileTab() {
             </div>
             <Textarea
               aria-label="Description"
-              placeholder="Réalisations — une par ligne"
+              placeholder="Réalisations — une par ligne, **mot** pour le mettre en gras"
               rows={3}
               value={exp.description ?? ""}
               onChange={(e) => setItem("experiences", i, "description", e.target.value)}
@@ -235,6 +265,50 @@ function ProfileTab() {
           onClick={() => set("experiences", [...draft.experiences, { title: "", company: "", location: "", start: "", end: "", description: "" }])}
         >
           <Plus className="h-3.5 w-3.5" aria-hidden /> Ajouter une expérience
+        </Button>
+      </Section>
+
+      <Section title="Projets" description="Projets académiques ou personnels. Sur le CV, ils rejoignent la rubrique « Expérience et projets », triés par date.">
+        {draft.projects.map((project, i) => (
+          <div key={i} className="space-y-3 rounded-xl border border-line p-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input aria-label="Nom du projet" placeholder="Nom du projet" value={project.title} onChange={(e) => setProject(i, "title", e.target.value)} />
+              <Input
+                aria-label="Cadre du projet"
+                placeholder="Cadre (école, association…)"
+                value={project.organization}
+                onChange={(e) => setProject(i, "organization", e.target.value)}
+              />
+              <Input aria-label="Début" placeholder="Début (ex. 2025)" value={project.start} onChange={(e) => setProject(i, "start", e.target.value)} />
+              <Input aria-label="Fin" placeholder="Fin (ex. Présent)" value={project.end} onChange={(e) => setProject(i, "end", e.target.value)} />
+            </div>
+            <Textarea
+              aria-label="Description du projet"
+              placeholder="Réalisations — une par ligne, **mot** pour le mettre en gras"
+              rows={4}
+              value={project.description}
+              onChange={(e) => setProject(i, "description", e.target.value)}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                set(
+                  "projects",
+                  draft.projects.filter((_, j) => j !== i),
+                )
+              }
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden /> Retirer
+            </Button>
+          </div>
+        ))}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => set("projects", [...draft.projects, { title: "", organization: "", start: "", end: "", description: "" }])}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden /> Ajouter un projet
         </Button>
       </Section>
 
@@ -267,6 +341,22 @@ function ProfileTab() {
         >
           <Plus className="h-3.5 w-3.5" aria-hidden /> Ajouter une formation
         </Button>
+      </Section>
+      <Section
+        title="Informations personnelles (facultatives)"
+        description="Jamais affichées sur un CV pour la France. Elles n'apparaissent que pour les pays où c'est l'usage (Suisse, Luxembourg, Belgique), et seulement si vous les remplissez."
+      >
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Nationalité" htmlFor="p-nationality">
+            <Input id="p-nationality" value={draft.nationality} onChange={(e) => set("nationality", e.target.value)} />
+          </Field>
+          <Field label="Date de naissance" htmlFor="p-birth" hint="Usage suisse uniquement.">
+            <Input id="p-birth" placeholder="jj/mm/aaaa" value={draft.birth_date} onChange={(e) => set("birth_date", e.target.value)} />
+          </Field>
+          <Field label="Autorisation de travail" htmlFor="p-permit" hint="Ex. citoyenne UE, permis B.">
+            <Input id="p-permit" value={draft.work_permit} onChange={(e) => set("work_permit", e.target.value)} />
+          </Field>
+        </div>
       </Section>
       <SaveBar dirty={dirty} saving={save.isPending} onSave={() => save.mutate(draft)} />
     </div>

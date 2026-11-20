@@ -51,7 +51,7 @@ Identifiant : `incomplete_applications`
 
 | | |
 |---|---|
-| Formule | Candidatures « en préparation » auxquelles il manque au moins un élément de la checklist : CV sélectionné, lettre sélectionnée, lien officiel de candidature. |
+| Formule | Candidatures « en préparation » auxquelles il manque au moins un élément de la checklist : CV sélectionné, CV adapté au pays de l'offre, lettre sélectionnée, lien officiel de candidature. |
 | Population | Candidatures au statut « Dossier en préparation ». |
 | Période et dates | État à l'instant du calcul. |
 | Exclusions | Tous les autres statuts. |

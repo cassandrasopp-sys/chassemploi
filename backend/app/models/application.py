@@ -59,7 +59,10 @@ class CVVersion(Base):
     source_document_id: Mapped[int | None] = mapped_column(ForeignKey("cv_documents.id", ondelete="SET NULL"))
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
     title: Mapped[str] = mapped_column(String(300))
-    template: Mapped[str] = mapped_column(String(30), default="moderne")
+    template: Mapped[str] = mapped_column(String(30), default="latex")
+    # Pays dont les usages de CV sont appliqués à l'export (langue des rubriques, informations
+    # personnelles, niveaux de langue) — voir services/cv_conventions.py.
+    country: Mapped[str] = mapped_column(String(2), default="FR")
     content: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     base_content: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     changes: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
@@ -115,6 +118,8 @@ class Application(Base):
         order_by="ApplicationEvent.occurred_at.desc()",
     )
     job: Mapped[Job | None] = relationship(lazy="joined")
+    # Chargé à la demande : sert à vérifier que le CV choisi est adapté au pays de l'offre.
+    cv_version: Mapped[CVVersion | None] = relationship(lazy="select")
 
 
 class ApplicationEvent(Base):

@@ -105,6 +105,7 @@ La CI GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) exé
 
 - [Carte du projet, lancement, tests, diagnostic](docs/carte-du-projet.md)
 - [Indicateurs : formules, populations, périodes](docs/kpi.md)
+- [CV : modèle LaTeX, projets, usages par pays](docs/cv.md)
 - [Interface : thèmes, navigation, graphiques](docs/design.md)
 - [Images : origine, droits, ressources à fournir](docs/images.md)
 - [Architecture et décisions techniques](docs/architecture.md)

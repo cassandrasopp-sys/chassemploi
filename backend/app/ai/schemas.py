@@ -62,6 +62,21 @@ class CVEducation(BaseModel):
     details: str
 
 
+class CVProject(BaseModel):
+    title: str
+    organization: str = Field(description="École, association ou cadre du projet, sinon chaîne vide.")
+    start: str
+    end: str
+    bullets: list[str]
+
+
+class CVSkillGroup(BaseModel):
+    label: str = Field(
+        description="Intitulé de catégorie tel qu'écrit dans le CV (« Langages », « Outils »)."
+    )
+    items: list[str]
+
+
 class CVLanguage(BaseModel):
     name: str
     level: str
@@ -81,6 +96,11 @@ class CVContent(BaseModel):
     languages: list[CVLanguage]
     certifications: list[str]
     interests: list[str]
+    projects: list[CVProject] = Field(description="Projets académiques ou personnels, distincts des emplois.")
+    skill_groups: list[CVSkillGroup] = Field(
+        description="Compétences regroupées par catégorie si le CV les présente ainsi."
+    )
+    qualities: list[str] = Field(description="Qualités personnelles listées dans le CV.")
 
 
 class ParsedCV(BaseModel):

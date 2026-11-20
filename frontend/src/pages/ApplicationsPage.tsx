@@ -195,6 +195,17 @@ function ApplicationDrawer({ id, onClose, onAskSent }: { id: number | null; onCl
     },
     onError: (e: ApiError) => toast.error(e.message),
   });
+  const countryCv = useMutation({
+    mutationFn: () => api.post<Application>(`/applications/${id}/country-cv`),
+    onSuccess: () => {
+      refresh();
+      queryClient.invalidateQueries({ queryKey: ["cv-versions"] });
+      toast.success(`CV prêt pour : ${pack?.country?.label ?? "le pays de l'offre"}`, {
+        description: "Il reprend le contenu du CV choisi ; vérifiez l'aperçu dans CV Studio avant d'envoyer.",
+      });
+    },
+    onError: (e: ApiError) => toast.error(e.message),
+  });
   const toggleEvent = useMutation({ mutationFn: (e: AppEvent) => api.patch(`/applications/${id}/events/${e.id}`, { done: !e.done }), onSuccess: refresh });
   const remove = useMutation({
     mutationFn: () => api.delete(`/applications/${id}`),
@@ -270,10 +281,28 @@ function ApplicationDrawer({ id, onClose, onAskSent }: { id: number | null; onCl
                   <span className={cn("grid h-5 w-5 place-items-center rounded-full", item.done ? "bg-success/20 text-success" : "bg-surface-3 text-muted")}>
                     <Check className="h-3 w-3" aria-hidden />
                   </span>
-                  <span className={item.done ? "" : "text-muted"}>{item.label}</span>
+                  <span className={item.done ? "" : "text-muted"}>
+                    {item.key === "cv_country" && pack.country ? `CV aux usages du pays de l'offre (${pack.country.label})` : item.label}
+                  </span>
+                  {item.key === "cv_country" && !item.done && pack.country && (
+                    <Button size="sm" variant="secondary" className="ml-auto" loading={countryCv.isPending} onClick={() => countryCv.mutate()}>
+                      Préparer ce CV
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
+            {pack.country && (
+              <details className="mt-2 rounded-xl border border-line p-3 text-xs">
+                <summary className="cursor-pointer font-medium">Usages de CV : {pack.country.label}</summary>
+                <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-muted">
+                  {pack.country.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+                {pack.country.working_language_note && <p className="mt-1.5 text-warning">{pack.country.working_language_note}</p>}
+              </details>
+            )}
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="CV" htmlFor="d-cv">
                 <Select
@@ -284,7 +313,7 @@ function ApplicationDrawer({ id, onClose, onAskSent }: { id: number | null; onCl
                   <option value="">{versions.data?.length ? "Choisir une version" : "Aucune version (CV Studio)"}</option>
                   {versions.data?.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.title}
+                      {v.title} ({v.country_label})
                     </option>
                   ))}
                 </Select>

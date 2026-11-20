@@ -219,7 +219,9 @@ export interface CalendarItem extends AppEvent {
 export interface ApplicationPackage {
   application: Application;
   official_url: string | null;
-  checklist: { label: string; done: boolean }[];
+  checklist: { key: string; label: string; done: boolean }[];
+  /** Usages de CV du pays de l'offre (null si le pays est inconnu). */
+  country: CountryConvention | null;
   ready: boolean;
   profile_fields: { label: string; value: string }[];
   form_fields: { label: string; required: boolean; suggested_value: string | null }[] | null;
@@ -247,6 +249,28 @@ export interface CVContent {
   languages: { name: string; level: string }[];
   certifications: string[];
   interests: string[];
+  projects?: { title: string; organization: string; start: string; end: string; bullets: string[] }[];
+  skill_groups?: SkillGroup[];
+  qualities?: string[];
+  personal?: { nationality?: string; birth_date?: string; work_permit?: string };
+}
+
+export interface SkillGroup {
+  label: string;
+  items: string[];
+}
+
+/** Usages de CV d'un pays (backend/app/services/cv_conventions.py). */
+export interface CountryConvention {
+  code: string;
+  label: string;
+  language: "fr" | "en";
+  personal_fields: ("nationality" | "birth_date" | "work_permit")[];
+  cefr_levels: boolean;
+  languages_first: boolean;
+  max_pages: number;
+  notes: string[];
+  working_language_note: string | null;
 }
 
 export interface CVDocument {
@@ -288,6 +312,9 @@ export interface CVVersion {
   id: number;
   title: string;
   template: string;
+  /** Pays dont les usages s'appliquent à l'export (ISO-2). */
+  country: string;
+  country_label: string;
   origin: "profile" | "import" | "tailored";
   job_id: number | null;
   pending_changes: number;
@@ -347,6 +374,14 @@ export interface Profile {
   education: Record<string, string>[];
   certifications: string[];
   languages: { name: string; level: string }[];
+  /** Projets académiques ou personnels ; description : une ligne = une puce, **mot** en gras. */
+  projects: { title: string; organization: string; start: string; end: string; description: string }[];
+  skill_groups: SkillGroup[];
+  qualities: string[];
+  /** Affichées sur le CV uniquement dans les pays où c'est l'usage (jamais en France). */
+  nationality: string;
+  birth_date: string;
+  work_permit: string;
 }
 
 export interface CountryRule {

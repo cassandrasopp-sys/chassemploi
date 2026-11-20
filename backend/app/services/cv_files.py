@@ -89,7 +89,11 @@ def delete_all(user_id: int) -> None:
 
 
 def content_from_profile(user: User, profile: Profile) -> dict[str, Any]:
-    """CV structuré construit strictement à partir du profil saisi."""
+    """CV structuré construit strictement à partir du profil saisi.
+
+    Les descriptions multilignes deviennent des puces (une ligne = une puce) ; `**mot**` y est
+    conservé et rendu en gras à l'export.
+    """
     return {
         "full_name": user.full_name,
         "headline": profile.headline,
@@ -129,6 +133,28 @@ def content_from_profile(user: User, profile: Profile) -> dict[str, Any]:
         ],
         "certifications": list(profile.certifications or []),
         "interests": [],
+        "projects": [
+            {
+                "title": p.get("title", ""),
+                "organization": p.get("organization", ""),
+                "start": p.get("start", ""),
+                "end": p.get("end", ""),
+                "bullets": [
+                    line.strip("•- ").strip()
+                    for line in (p.get("description") or "").splitlines()
+                    if line.strip()
+                ],
+            }
+            for p in profile.projects or []
+        ],  # fmt: skip
+        "skill_groups": [dict(g) for g in profile.skill_groups or []],
+        "qualities": list(profile.qualities or []),
+        # Affichées ou non selon les usages du pays (cv_conventions) : jamais en France.
+        "personal": {
+            "nationality": profile.nationality,
+            "birth_date": profile.birth_date,
+            "work_permit": profile.work_permit,
+        },
     }
 
 
@@ -157,8 +183,21 @@ def content_to_text(content: dict[str, Any]) -> str:
                 " – ".join(v for v in (edu.get("start"), edu.get("end")) if v),
                 edu.get("details", ""),
             ]
-    if content.get("skills"):
+    if content.get("projects"):
+        lines.append("Projets")
+        for project in content["projects"]:
+            lines += [
+                " — ".join(v for v in (project.get("title"), project.get("organization")) if v),
+                " – ".join(v for v in (project.get("start"), project.get("end")) if v),
+                *project.get("bullets", []),
+            ]
+    if content.get("skill_groups"):
+        lines.append("Compétences")
+        lines += [f"{g.get('label')} : {', '.join(g.get('items', []))}" for g in content["skill_groups"]]
+    elif content.get("skills"):
         lines += ["Compétences", ", ".join(content["skills"])]
+    if content.get("qualities"):
+        lines += ["Qualités", " | ".join(content["qualities"])]
     if content.get("languages"):
         lines += ["Langues", ", ".join(f"{x.get('name')} {x.get('level')}" for x in content["languages"])]
     if content.get("certifications"):

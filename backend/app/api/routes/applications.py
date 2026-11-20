@@ -9,6 +9,7 @@ Garanties du cahier des charges :
 
 from __future__ import annotations
 
+import copy
 from datetime import datetime
 from typing import Any, Literal
 
@@ -22,7 +23,7 @@ from app.connectors.base import ConnectorError, HttpClient
 from app.core.config import get_settings
 from app.core.time import utcnow
 from app.models import APPLICATION_STATUSES, Application, ApplicationEvent, CoverLetter, CVVersion, Job, User
-from app.services import kpi
+from app.services import cv_conventions, cv_files, kpi
 
 router = APIRouter(prefix="/applications", tags=["candidatures"])
 
@@ -308,6 +309,10 @@ def application_package(app_id: int, user: CurrentUser, db: DB) -> dict[str, Any
         "application": application_out(app, full=True),
         "official_url": (job.apply_url or job.url) if job else app.url,
         "checklist": checklist,
+        # Usages de CV du pays de l'offre, rappelés dans le dossier (cv_conventions).
+        "country": cv_conventions.as_dict(cv_conventions.convention_for(app.country))
+        if app.country
+        else None,
         "ready": all(item["done"] for item in checklist),
         "profile_fields": fields,
         "form_fields": prefill,
@@ -330,6 +335,36 @@ def application_package(app_id: int, user: CurrentUser, db: DB) -> dict[str, Any
             },
         },
     }
+
+
+@router.post("/{app_id}/country-cv", status_code=201)
+def country_cv(app_id: int, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Crée le CV de cette candidature aux usages du pays de l'offre et le sélectionne.
+
+    Part du CV déjà sélectionné (son contenu, adapté ou non, est conservé) ou, à défaut, du
+    profil. Seule la mise en forme propre au pays change à l'export : intitulés, informations
+    personnelles attendues, niveaux de langue. 422 si le pays de l'offre est inconnu.
+    """
+    app = owned(db, Application, app_id, user)
+    if not app.country:
+        raise HTTPException(422, "Pays de l'offre inconnu : renseignez-le dans la candidature.")
+    convention = cv_conventions.convention_for(app.country)
+    source = db.get(CVVersion, app.cv_version_id) if app.cv_version_id else None
+    content = copy.deepcopy(source.content) if source else cv_files.content_from_profile(user, user.profile)
+    base = source.title.split(" — ")[0] if source else "CV"
+    version = CVVersion(
+        user_id=user.id, title=f"{base} — {convention.label}"[:300], template=source.template if source else "latex",
+        country=app.country.upper(), content=content, base_content=copy.deepcopy(content),
+        origin=source.origin if source else "profile", job_id=app.job_id,
+        source_document_id=source.source_document_id if source else None,
+    )  # fmt: skip
+    db.add(version)
+    db.flush()
+    app.cv_version_id = version.id
+    _add_event(app, "cv_selected", f"CV aux usages du pays : {convention.label}")
+    db.commit()
+    db.refresh(app)
+    return application_out(app, full=True)
 
 
 @router.get("/stats/summary")

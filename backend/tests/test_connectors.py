@@ -78,6 +78,45 @@ def test_adzuna_never_stores_predicted_salary_as_offered(user):
     assert (real.salary_min, real.salary_period, real.city) == (45000, "year", "Paris")
 
 
+def test_adzuna_alternates_countries_in_priority_order(user):
+    settings = Settings(adzuna_app_id="a", adzuna_app_key="k")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        country = request.url.path.split("/")[4]  # /v1/api/jobs/{pays}/search/{page}
+        return httpx.Response(200, json={"results": [
+            {"id": f"{country}-{i}", "title": "Data Analyst", "redirect_url": f"https://adzuna.example/{country}/{i}"}
+            for i in range(3)
+        ]})  # fmt: skip
+
+    query = _query(user)
+    query.keywords, query.countries = ["data"], ["FR", "BE", "LU", "CH"]
+    jobs = list(AdzunaConnector(settings).fetch(query, _http(handler, settings)))
+    # LU n'est pas couvert par Adzuna ; la France, prioritaire, n'attend pas la fin des autres pays.
+    assert [j.country for j in jobs[:3]] == ["FR", "BE", "CH"]
+    assert len(jobs) == 9
+
+
+def test_adzuna_reaches_every_keyword_before_exhausting_the_first(user):
+    settings = Settings(adzuna_app_id="a", adzuna_app_key="k")
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        what, page = request.url.params["what"], request.url.path.rsplit("/", 1)[1]
+        calls.append(what)
+        return httpx.Response(200, json={"results": [
+            {"id": f"{what}-{page}-{i}", "title": what, "redirect_url": f"https://adzuna.example/{what}/{page}/{i}"}
+            for i in range(50)
+        ]})  # fmt: skip
+
+    query = _query(user)
+    query.keywords, query.countries = ["Power BI", "SQL", "stage informatique"], ["FR"]
+    jobs = AdzunaConnector(settings).fetch(query, _http(handler, settings))
+    first = [next(jobs) for _ in range(3)]
+    # Le dernier mot-clé est interrogé dès le premier tour, pas après 3 pages du premier.
+    assert [j.title for j in first] == ["Power BI", "SQL", "stage informatique"]
+    assert calls == ["Power BI", "SQL", "stage informatique"]
+
+
 def test_forem_maps_open_data_records(user):
     def handler(request: httpx.Request) -> httpx.Response:
         assert 'search(titreoffre, "Power BI")' in request.url.params["where"]

@@ -6,6 +6,7 @@ le JavaScript du frontend, ce qui limite l'impact d'une éventuelle faille XSS.
 
 from __future__ import annotations
 
+import os
 from datetime import timedelta
 
 import jwt
@@ -15,7 +16,10 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from app.core.config import get_settings
 from app.core.time import utcnow
 
-SESSION_COOKIE = "ce_session"
+# Nom du cookie : surchargé par l'environnement de démonstration, pour que ses sessions ne
+# remplacent pas celles de l'application réelle (un navigateur partage les cookies de
+# « localhost » quel que soit le port).
+SESSION_COOKIE = os.environ.get("SESSION_COOKIE_NAME", "ce_session")
 _ALGORITHM = "HS256"
 _hasher = PasswordHasher()
 

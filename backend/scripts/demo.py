@@ -11,6 +11,9 @@ Garanties :
 - toutes les entreprises fictives portent le préfixe « Démo — » et les offres pointent vers
   `example.org` ;
 - l'IA et les sources externes sont désactivées : rien ne sort de la machine.
+- ses sessions sont signées par une clé propre et portent un autre nom de cookie : une
+  session de démonstration n'est jamais acceptée par l'application réelle, et se connecter
+  à la démo ne déconnecte pas de l'application réelle.
 
 Sert aux captures d'écran et à la revue visuelle des graphiques avec des valeurs non nulles.
 Identifiants du compte de démonstration : voir `DEMO_EMAIL` / `DEMO_PASSWORD` ci-dessous
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import os
 import random
+import secrets
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -38,6 +42,9 @@ os.environ.update(
     FRANCE_TRAVAIL_CLIENT_ID="",
     ADZUNA_APP_ID="",
     ENVIRONMENT="development",
+    # Clé tirée à chaque lancement : les sessions de démo ne valent que pour ce processus.
+    SECRET_KEY=secrets.token_urlsafe(48),
+    SESSION_COOKIE_NAME="ce_demo_session",
 )
 sys.path.insert(0, str(BACKEND_DIR))
 

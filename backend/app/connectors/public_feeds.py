@@ -28,28 +28,48 @@ class AdzunaConnector(Connector):
         return True, "Identifiants configurés."
 
     def fetch(self, query: SearchQuery, http: HttpClient) -> Iterator[RawJob]:
+        """Offres de chaque couple (mot-clé, pays), servies à tour de rôle.
+
+        La collecte plafonne le nombre d'offres lues par source. Parcourir les pays puis les
+        mots-clés l'un après l'autre réservait tout le plafond au premier pays et aux premiers
+        mots-clés (la France n'était jamais atteinte, ni les mots-clés de fin de liste). Chaque
+        recherche fournit donc une offre à son tour : tous les mots-clés et tous les pays sont
+        représentés, dans l'ordre des critères (priorité).
+        """
         seen: set[str] = set()
-        for country in sorted(ADZUNA_COUNTRIES.intersection(query.countries)):
-            for keyword in query.keywords:
-                for page in range(1, 4):
-                    data = http.get_json(
-                        f"https://api.adzuna.com/v1/api/jobs/{country.lower()}/search/{page}",
-                        params={
-                            "app_id": self.settings.adzuna_app_id,
-                            "app_key": self.settings.adzuna_app_key,
-                            "what": keyword,
-                            "results_per_page": 50,
-                            "max_days_old": 30,
-                            "sort_by": "date",
-                        },
-                    )
-                    results = data.get("results", [])
-                    for item in results:
-                        if str(item["id"]) not in seen:
-                            seen.add(str(item["id"]))
-                            yield self._map(item, country)
-                    if len(results) < 50:
-                        break
+        countries = [country for country in query.countries if country in ADZUNA_COUNTRIES]
+        streams = [
+            self._search(country, keyword, http, seen) for keyword in query.keywords for country in countries
+        ]
+        while streams:
+            for stream in list(streams):
+                job = next(stream, None)
+                if job is None:
+                    streams.remove(stream)
+                else:
+                    yield job
+
+    def _search(self, country: str, keyword: str, http: HttpClient, seen: set[str]) -> Iterator[RawJob]:
+        """Une recherche Adzuna (jusqu'à 3 pages), interrogée seulement quand une offre est demandée."""
+        for page in range(1, 4):
+            data = http.get_json(
+                f"https://api.adzuna.com/v1/api/jobs/{country.lower()}/search/{page}",
+                params={
+                    "app_id": self.settings.adzuna_app_id,
+                    "app_key": self.settings.adzuna_app_key,
+                    "what": keyword,
+                    "results_per_page": 50,
+                    "max_days_old": 30,
+                    "sort_by": "date",
+                },
+            )
+            results = data.get("results", [])
+            for item in results:
+                if str(item["id"]) not in seen:
+                    seen.add(str(item["id"]))
+                    yield self._map(item, country)
+            if len(results) < 50:
+                break
 
     def _map(self, item: dict, country: str) -> RawJob:
         area = (item.get("location") or {}).get("area") or []
